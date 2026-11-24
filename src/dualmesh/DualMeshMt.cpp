@@ -483,6 +483,17 @@ bool deleteNode(uint32_t num) {
     unlock();
     return hit;
 }
+
+// Empty the in-RAM last-heard table and the learned-name store (/dm_names.bin).
+// PKI keys in /dm_keys.bin are left alone — those are for DMs, not the heard list.
+void clearHeard() {
+    lock();
+    s_nNodes = 0;
+    Lora::Names::clear();
+    s_seq++;
+    unlock();
+    saveBlob("names", false);
+}
 uint32_t changeSeq() { return s_seq; }
 
 uint8_t nodeCount() { return s_nNodes; }

@@ -1269,8 +1269,8 @@ static void sdMcShow(uint8_t view, lv_coord_t w, lv_coord_t top) {
 enum {
   SVR_LISTEN = 1, SVR_NAME, SVR_MT, SVR_MC, SVR_DISP,
   SVR_MT_PRESET = 20, SVR_MT_BW, SVR_MT_CR, SVR_MT_SLOT, SVR_MT_SF, SVR_MT_HOPS, SVR_MT_TX,
-  SVR_MT_KEYSAVE, SVR_MT_KEYLOAD, SVR_MT_KEYNEW,
-  SVR_MC_PRESET = 40, SVR_MC_FREQ, SVR_MC_BW, SVR_MC_SF, SVR_MC_CR, SVR_MC_TX,
+  SVR_MT_KEYSAVE, SVR_MT_KEYLOAD, SVR_MT_KEYNEW, SVR_MT_CLEARHEARD,
+  SVR_MC_PRESET = 40, SVR_MC_FREQ, SVR_MC_BW, SVR_MC_SF, SVR_MC_CR, SVR_MC_TX, SVR_MC_CLEARHEARD,
   SVR_D_BRIGHT = 60, SVR_D_SLEEP, SVR_D_KBMODE, SVR_D_KBPCT, SVR_D_LOCK,
 };
 static void sdSvRowCb(lv_event_t* e);
@@ -1515,6 +1515,28 @@ static void sdKeyLoadYesCb(lv_event_t* e) {
   mtShowLater(SV_MT);
 }
 
+static void sdMtClearHeardYesCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  DualMesh::Mt::clearHeard();
+  if (g_lv.task) g_lv.task->showAlert("Meshtastic last heard cleared", 1600);
+  mtShowLater(SV_MT);
+}
+static void sdMcClearHeardYesCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  // CORE last-heard is the MeshCore contact list, persisted as /contacts3.
+  while (the_mesh.getNumContacts() > 0) {
+    ContactInfo c;
+    if (!the_mesh.getContactByIdx(0, c)) break;
+    if (!the_mesh.uiRemoveContactNoSave(c.id.pub_key)) break;
+  }
+  the_mesh.uiPersistContacts();
+  if (g_lv.task) {
+    g_lv.task->refreshThreadsFromMesh();
+    g_lv.task->showAlert("MeshCore last heard cleared", 1600);
+  }
+  mtShowLater(SV_MC);
+}
+
 // ---- the row actions -----------------------------------------------------------------
 static int sdCycle(const int* v, int n, int cur) {
   for (int i = 0; i < n; i++) if (v[i] == cur) return v[(i + 1) % n];
@@ -1572,6 +1594,7 @@ static void sdSvRowCb(lv_event_t* e) {
     case SVR_MT_KEYSAVE: sdKeyBackup(); return;
     case SVR_MT_KEYLOAD: mtConfirm("REPLACE THE KEY WITH\n/scooby_mt_key.txt?", sdKeyLoadYesCb, "[ RESTORE ]"); return;
     case SVR_MT_KEYNEW:  mtConfirm("MAKE A NEW KEY?\nOLD DMs TO US STOP\nDECRYPTING.", sdKeyNewYesCb, "[ NEW KEY ]"); return;
+    case SVR_MT_CLEARHEARD: mtConfirm("CLEAR THE MESHTASTIC\nLAST-HEARD LIST?", sdMtClearHeardYesCb, "[ CLEAR ]"); return;
     // MeshCore
     case SVR_MC_PRESET: {
       const int cur = sdMcPresetNow();
@@ -1600,6 +1623,7 @@ static void sdSvRowCb(lv_event_t* e) {
     case SVR_MC_TX: { static const int v[] = { 22, 20, 17, 14, 10, 5 };
       int i = 0; while (i < 6 && v[i] != np->tx_power_dbm) i++;
       sdMcApplyRadio(np->freq, np->bw, np->sf, np->cr, (int8_t)v[i >= 5 ? 0 : i + 1]); break; }
+    case SVR_MC_CLEARHEARD: mtConfirm("CLEAR THE MESHCORE\nLAST-HEARD LIST?", sdMcClearHeardYesCb, "[ CLEAR ]"); return;
     // Display
     case SVR_D_BRIGHT: { static const int v[] = { 10, 25, 40, 60, 80, 100 };
       s_v2ui.bright = (uint8_t)sdCycle(v, 6, s_v2ui.bright); v2uiApply(true); v2uiSave(); break; }
@@ -1669,6 +1693,7 @@ static void sdSvShow(uint8_t view, lv_coord_t w, lv_coord_t top) {
       sdSvRow(box, "[ BACK UP KEY TO SD ]", "", SVR_MT_KEYSAVE, true);
       sdSvRow(box, "[ RESTORE KEY FROM SD ]", "", SVR_MT_KEYLOAD, true);
       sdSvRow(box, "[ GENERATE NEW KEY ]", "", SVR_MT_KEYNEW, true);
+      sdSvRow(box, "[ CLEAR LAST HEARD ]", "", SVR_MT_CLEARHEARD, true);
       sdSvNote(box, "Default: LongFast, slot AUTO (US: 906.875), preset SF, hop limit 3. SF/slot changes must match your peers.");
       mtHint("tap: cycle / edit");
       break;
@@ -1683,6 +1708,7 @@ static void sdSvShow(uint8_t view, lv_coord_t w, lv_coord_t top) {
       snprintf(v, sizeof v, "SF%u", np->sf);               sdSvRow(box, "SPREAD FACTOR", v, SVR_MC_SF, false);
       snprintf(v, sizeof v, "4/%u", np->cr);               sdSvRow(box, "CODING RATE", v, SVR_MC_CR, false);
       snprintf(v, sizeof v, "%d dBm", np->tx_power_dbm);   sdSvRow(box, "TX POWER", v, SVR_MC_TX, false);
+      sdSvRow(box, "[ CLEAR LAST HEARD ]", "", SVR_MC_CLEARHEARD, true);
       sdSvNote(box, "Changing FREQ / BW / SF / CR makes it CUSTOM. Applied live; peers must match.");
       mtHint("tap: cycle / edit");
       break;
