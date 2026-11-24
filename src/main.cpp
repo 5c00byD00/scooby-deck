@@ -101,7 +101,13 @@ static uint32_t _atoi(const char* sp) {
 #endif
 
 #ifdef ESP32
-  #ifdef MULTI_TRANSPORT_COMPANION
+  #if defined(SCOOBY_V2)
+    // Standalone dual-mesh device: USB serial only. Do not construct the
+    // companion (MULTI_TRANSPORT) or follow inject_wifi_env.py's WIFI_SSID
+    // into the missing SerialWifiInterface path.
+    #include <helpers/ArduinoSerialInterface.h>
+    ArduinoSerialInterface serial_interface;
+  #elif defined(MULTI_TRANSPORT_COMPANION)
     // This class is extended locally (web mirror/P4 routing/BLE state). Include
     // the matching project header explicitly: the MeshCore dependency ships an
     // older class layout, and mixing that header with our local .cpp makes the
@@ -272,7 +278,7 @@ void halt() {
 }
 
 /* WIFI RECONNECT TRACKERS */
-#if defined(ESP32) && defined(WIFI_SSID)
+#if defined(ESP32) && defined(WIFI_SSID) && !defined(SCOOBY_V2)
   bool wifi_needs_reconnect = false;
   unsigned long last_wifi_reconnect_attempt = 0;
 #endif
@@ -1555,7 +1561,7 @@ void setup() {
   Serial.flush();
 #endif
 
-#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION) && !defined(SCOOBY_V2)
   {
     char nodeHex[13] = {};
     for (int i = 0; i < 6; ++i) snprintf(nodeHex + i * 2, 3, "%02x", the_mesh.self_id.pub_key[i]);
@@ -1563,7 +1569,7 @@ void setup() {
   }
 #endif
 
-#if defined(WIFI_SSID) || defined(MULTI_TRANSPORT_COMPANION)
+#if (defined(WIFI_SSID) || defined(MULTI_TRANSPORT_COMPANION)) && !defined(SCOOBY_V2)
   wifiConfigBegin();
   Serial.println("[BOOT] wifiConfig ok");
 
@@ -1603,7 +1609,10 @@ void setup() {
 #endif
 #endif
 
-#ifdef MULTI_TRANSPORT_COMPANION
+#if defined(SCOOBY_V2)
+  serial_interface.begin(Serial);
+  Serial.println("[BOOT] serial_interface ok (USB)");
+#elif defined(MULTI_TRANSPORT_COMPANION)
   board.setInhibitSleep(true);
   serial_interface.begin(Serial, TCP_PORT, WS_PORT);
   Serial.println("[BOOT] serial_interface ok");
@@ -1875,7 +1884,7 @@ void loop() {
     if (_uidt >= 200) stallLog((g_ui_stall_max >= 150 && g_ui_stall_tag[0]) ? g_ui_stall_tag : "ui:other", _uidt);
   }
 #endif
-#ifdef MULTI_TRANSPORT_COMPANION
+#if defined(MULTI_TRANSPORT_COMPANION) && !defined(SCOOBY_V2)
 #ifdef DISPLAY_CLASS
   uint32_t _wf0 = millis();   // beta_31 tracer: time the whole Wi-Fi state machine + SNTP span
 #endif
@@ -2280,7 +2289,7 @@ void loop() {
 #else
   the_mesh.loop();
 #endif
-#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION) && !defined(SCOOBY_V2)
 #ifdef DISPLAY_CLASS
   STALL_SCOPE("mqtt", mqtt_bridge.loop());
 #else
@@ -2346,7 +2355,7 @@ void loop() {
   // (1.16) non-blocking WiFi auto-reconnect (event-flagged in setup). Touch /
   // multi-transport builds run their own WiFi reconnect state machine above and
   // don't include SerialWifiInterface's WIFI_DEBUG_PRINTLN, so skip it there.
-#if defined(ESP32) && defined(WIFI_SSID) && !defined(MULTI_TRANSPORT_COMPANION)
+#if defined(ESP32) && defined(WIFI_SSID) && !defined(MULTI_TRANSPORT_COMPANION) && !defined(SCOOBY_V2)
   if (wifi_needs_reconnect && (millis() - last_wifi_reconnect_attempt > 10000)) {
     WIFI_DEBUG_PRINTLN("Attempting manual WiFi reconnect...");
     WiFi.disconnect();

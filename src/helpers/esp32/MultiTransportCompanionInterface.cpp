@@ -710,3 +710,7 @@ void MultiTransportCompanionInterface::getCurrentClientId(char* dest, size_t max
     dest[max_len - 1] = '\0';
   }
 }
+
+#ifndef BLE_PIN_CODE
+uint8_t bleLastFailReason() { return BLE_FAIL_NONE; }
+#endif
