@@ -23348,6 +23348,10 @@ static void openLogModalCb(lv_event_t* e) {
 
 // goToTab defined after all callbacks that need it
 static void goToTab(int idx) {
+#if defined(SCOOBY_V2)
+  (void)idx;
+  return;  // v2 uses the HOME overlay; leftover WadaMesh tabs stay compiled but unused
+#endif
   if (!g_lv.tabview) return;
 #if defined(HAS_M9_KEYBOARD)
   // The single choke point for main-tab navigation, and the only place that
@@ -27531,6 +27535,9 @@ static void openBatteryChartWindow() {
 
 static void batteryTapCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+#if defined(SCOOBY_V2)
+  return;  // leftover battery-chart window: keep the handler, skip the shortcut
+#endif
   openBatteryChartWindow();
 }
 
@@ -35910,6 +35917,9 @@ bool spectrumOwnsRadio() { return s_spectrum_active; }
 static void statusBarUnreadCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   if (s_apppage_close)  { s_apppage_close(); return; }       // tool-page title bar: tap/Enter = back
+#if defined(SCOOBY_V2)
+  return;  // do not jump to the leftover Chats tab
+#endif
   if (s_settings_sheet) { closeSettingsCategory(); return; } // settings detail "‹ Title": tap/Enter = back
   goToTab(CHAT_INBOX_TAB_INDEX);
 }
@@ -46153,6 +46163,10 @@ static void settingsSheetCloseCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED) closeSettingsCategory();
 }
 static void openSettingsCategory(int cat) {
+#if defined(SCOOBY_V2)
+  (void)cat;
+  return;  // leftover WadaMesh Settings sheets stay compiled but are not opened
+#endif
   if (cat < 0 || cat >= CAT_COUNT) return;
   if (settingsModalIsOpen()) closeSettingsModal();
   closeSettingsCategory();   // close any prior sheet first
@@ -59890,6 +59904,9 @@ static bool ccClockStrings(char* clock_s, size_t clock_cap, char* date_s, size_t
   return current;
 }
 static void openControlCenter() {
+#if defined(SCOOBY_V2)
+  return;  // leftover quick-settings dropdown stays compiled but is not opened
+#endif
 #if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
   const bool cc_fresh = (s_cc_root == nullptr);   // not a rebuild after a chip was toggled
 #endif
@@ -63282,6 +63299,11 @@ static void statusBarTapCb(lv_event_t* e) {
   // A full-screen tool page (RF Monitor / Spectrum) is up: the bar carries its Back
   // chevron + title, so a tap goes back (closes the page) just like settings.
   if (s_apppage_close) { s_apppage_close(); return; }
+#if defined(SCOOBY_V2)
+  // v2: the slim status-bar title is still Back on CORE / SETUP / TASTIC pages
+  // (s_apppage_close above). Do not open the leftover quick-settings popup.
+  return;
+#endif
   // While a settings detail sheet is open the bar shows its Back chevron + title,
   // so a tap means "go back" rather than opening the control center.
   if (s_settings_sheet) {
@@ -63335,6 +63357,9 @@ static void statusBarReaderBackCb(lv_event_t* e) {
   // app page by the "‹" also popped the dropdown open. Harmless while this was Reader-only, wrong
   // for every app page since beta_49.
   if (s_apppage_close) { s_apppage_close(); s_sb_back_ms = millis() | 1u; return; }   // |1: 0 means "none"
+#if defined(SCOOBY_V2)
+  return;  // leftover settings-sheet / quick-settings path
+#endif
   // A settings page's "‹ Title" on the two-row bar's second row (#833): the same
   // touch-down back, as the CLICKED alone did not take it there.
   if (s_settings_sheet && s_statusbar_tall && sbTwoRow()) {
@@ -82051,7 +82076,7 @@ void UITask::openMeshContactDm(uint32_t mesh_contact_index) {
   memcpy(_active_dm_contact_pub, c.id.pub_key, sizeof(_active_dm_contact_pub));
   markThreadsDirty(200);
   setActiveThread(t, false);
-#if defined(HAS_TOUCH_UI)
+#if defined(HAS_TOUCH_UI) && !defined(SCOOBY_V2)
   if (!g_lv.ready) {
     g_lv.dirty_threads = true;
     return;
@@ -85104,7 +85129,7 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     else if (touchPrefsGetSoundMessages() && !(cmute & TOUCH_CHMUTE_MSG))          vibPlayKind(0);
   }
 #endif
-#if defined(HAS_TOUCH_UI)
+#if defined(HAS_TOUCH_UI) && !defined(SCOOBY_V2)
   // "At a glance": device unlocked but idle-dimmed to off -- light the plain
   // black glance overlay instead of the full app (see atGlanceShow() above).
   // Master-disabled via Options > Display > "At a glance"
@@ -85408,6 +85433,9 @@ void UITask::notify(UIEventType t) {
   // even while a companion app is connected (issue #73). Flag it; UITask::loop does
   // the rebuild on the LVGL thread (refreshContactsList no-op's when nothing changed).
   if (t == UIEventType::newContactMessage) s_ct_contacts_dirty = true;
+#if defined(SCOOBY_V2)
+  return;  // no leftover WadaMesh notify chips or "Delivered" toast
+#endif
   const char* msg = nullptr;
   switch (t) {
     case UIEventType::contactMessage:    msg = TR("New DM");          break;
