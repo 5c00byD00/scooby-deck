@@ -9,6 +9,8 @@
 #include <MyMesh.h>
 #include <target.h>
 #include "Ui.h"
+#include "Alerts.h"
+#include "Beeper.h"
 #include "DualMeshConfig.h"
 #include "DualMeshMt.h"
 #include "ScoobyVersion.h"
@@ -150,6 +152,11 @@ void buildSetup(lv_obj_t* b) {
   clockHeader(c, sizeof c);
   snprintf(r, sizeof r, "%s %s >", c, prefs().clock24 ? "24H" : "12H");
   row(l, "7 TIME", r, [](lv_event_t*) { go(P_SET_TIME); });
+  {
+    const AlertPrefs& a = alertPrefs();
+    snprintf(r, sizeof r, "%s >", !a.on ? "OFF" : a.tone ? beep::toneName(a.tone) : "SILENT");
+    row(l, "8 ALERTS", r, [](lv_event_t*) { go(P_SET_ALERTS); });
+  }
   lv_obj_t* help = label(l, "LISTENING TO cycles MESHTASTIC >\nMESHCORE > BOTH (BOTH = time-sliced\non one radio).", FONT_S, pal().dim);
   lv_obj_set_width(help, lv_pct(100));
   lv_obj_t* foot = label(b, "tap: cycle / open    B: home", FONT_S, pal().dim);

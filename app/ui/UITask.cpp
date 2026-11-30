@@ -16,6 +16,7 @@
 #include "Ui.h"
 #include "McStore.h"
 #include "Clock.h"
+#include "Alerts.h"
 #include "DualMeshMt.h"
 
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
@@ -36,6 +37,7 @@ struct Dev {
   bool encPressed = false;
   bool sdMounted = false; uint32_t sdFailMs = 0;
   uint16_t mv = 0; uint8_t pct = 0; uint32_t battMs = 0;
+  uint8_t flashStep = 0; uint32_t flashAt = 0;   // alert light flash: 0 idle, 1..6 phases
 };
 Dev* g = nullptr;
 
@@ -64,6 +66,24 @@ void screenOff(bool lock) {
   mc::flush();                 // v3: unsaved chat history to flash before the deck may be switched off
   DualMesh::Mt::flushMsgs();
   setCpuFrequencyMhz(80);   // the radio task keeps running; UI work is idle
+}
+
+// Alert flash: three blinks, 110 ms per phase. Screen on: backlight full / dim and the keyboard
+// light on / off; screen dark: the keyboard light alone (the panel stays off). Then restored.
+void alertFlash(uint32_t now) {
+  if (!g->flashStep || now - g->flashAt < 110) return;
+  g->flashAt = now;
+  const bool hi = g->flashStep & 1;
+  const uint8_t bright = g->charging ? 30 : sd::prefs().brightness;
+  if (g->flashStep > 6) {
+    g->flashStep = 0;
+    if (!g->off && g->display) g->display->setBacklight(bright);
+    g->keyboard.setBacklight(g->off ? 0 : sd::prefs().kb_bl);
+    return;
+  }
+  if (!g->off && g->display) g->display->setBacklight(hi ? 100 : (bright > 40 ? 10 : 2));
+  g->keyboard.setBacklight(hi ? 255 : 0);
+  g->flashStep++;
 }
 
 void readTouch(lv_indev_t*, lv_indev_data_t* d) {
@@ -173,6 +193,9 @@ void halChargingMode(bool on) {
   if (g->display && !g->off) g->display->setBacklight(on ? 30 : prefs().brightness);
 }
 uint8_t battPct() { battRead(); return g ? g->pct : 0; }
+bool halScreenOff() { return g && g->off; }
+void halWakeScreen() { if (g) wake(); }
+void halAlertFlash() { if (g && !g->flashStep) { g->flashStep = 1; g->flashAt = millis() - 1000; } }
 bool sdBegin() {
   if (!g) return false;
   if (g->sdMounted && SD.cardType() != CARD_NONE) return true;
@@ -245,6 +268,8 @@ void UITask::loop() {
   mc::loop(now);
   sd::clockTick(now);
   sd::tick(now);
+  sd::alertsTick(now);
+  alertFlash(now);
 
   const uint32_t sleepMs = (uint32_t)sd::prefs().sleep_s * 1000u;
   if (!g->off && sleepMs && !g->charging && now - g->lastInput > sleepMs && sd::page() != sd::P_BOOT) screenOff(false);

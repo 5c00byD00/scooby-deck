@@ -6,6 +6,7 @@
 #include <MyMesh.h>
 #include "McStore.h"
 #include "DualMeshStore.h"
+#include "Alerts.h"
 
 namespace mc {
 
@@ -133,6 +134,10 @@ void onChannel(uint8_t chan, const char* text, int8_t snr4, uint8_t hops) {
   } else {
     strncpy(m->text, text, sizeof m->text - 1);
   }
+  ChannelDetails cd;
+  const char* where = the_mesh.getChannel(chan, cd) ? cd.name : "";
+  const bool at = sd::mentions(m->text, the_mesh.getNodePrefs()->node_name);
+  sd::alertIncoming(sd::AM_CORE, at ? sd::AK_MENTION : sd::AK_CHANNEL, chan, nullptr, 0, m->name, where, m->text);
 }
 
 void onDm(const ContactInfo& from, const char* text, int8_t snr4, uint8_t hops) {
@@ -142,6 +147,7 @@ void onDm(const ContactInfo& from, const char* text, int8_t snr4, uint8_t hops) 
   memcpy(m->peer, from.id.pub_key, 6);
   strncpy(m->name, from.name, sizeof m->name - 1);
   strncpy(m->text, text, sizeof m->text - 1);
+  sd::alertIncoming(sd::AM_CORE, sd::AK_DM, -1, m->peer, 0, m->name, nullptr, m->text);
 }
 
 void onAck(uint32_t crc) {

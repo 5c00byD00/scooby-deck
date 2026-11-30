@@ -34,6 +34,16 @@ void refreshBoot(uint32_t now) {
 
 // ------------------------------------------------------------------ home
 static lv_obj_t* s_stat = nullptr;
+static lv_obj_t* s_coreLbl = nullptr;     // button labels: unread badge "[ CORE 3 ]"
+static lv_obj_t* s_mtLbl = nullptr;
+
+static void badge(lv_obj_t* lbl, const char* name, uint16_t un) {
+  if (!lbl) return;
+  char b[20];
+  if (un) snprintf(b, sizeof b, "[%s %u]", name, un > 99 ? 99u : (unsigned)un);
+  else snprintf(b, sizeof b, "[ %s ]", name);
+  if (strcmp(lv_label_get_text(lbl), b)) lv_label_set_text(lbl, b);
+}
 
 static void coreCb(lv_event_t*)   { go(P_CORE); }
 static void setupCb(lv_event_t*)  { go(P_SETUP); }
@@ -96,6 +106,8 @@ void refreshHome(uint32_t) {
   add("[MTRX ] PRE %lu HDR %lu DEC %lu\n", (unsigned long)st.mtPre, (unsigned long)st.mtHdr, (unsigned long)dg.decoded);
   add("[ACK  ] CORE %lu  TASTIC %lu", (unsigned long)mc::ackRx(), (unsigned long)dg.ackRx);
   lv_label_set_text(s_stat, buf);
+  badge(s_coreLbl, "CORE", mc::unreadTotal());
+  badge(s_mtLbl, "TASTIC", DualMesh::Mt::unreadTotal());
   char h[48];
   snprintf(h, sizeof h, "> SCOOBY DECK [%s]", modeShort(c.mode));
   setHeaderText(h);
@@ -108,7 +120,9 @@ void buildHome(lv_obj_t* b) {
   lv_obj_set_style_text_line_space(s_stat, 2, 0);
   lv_obj_t* core = button(b, "[ CORE ]", 0, 184, 104, 34, coreCb);
   button(b, "[ SETUP ]", 108, 184, 104, 34, setupCb);
-  button(b, "[ TASTIC ]", 216, 184, 104, 34, tasticCb);
+  lv_obj_t* mt = button(b, "[ TASTIC ]", 216, 184, 104, 34, tasticCb);
+  s_coreLbl = lv_obj_get_child(core, 0);
+  s_mtLbl = lv_obj_get_child(mt, 0);
   lv_group_focus_obj(core);
   refreshHome(millis());
 }

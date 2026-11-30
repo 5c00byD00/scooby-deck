@@ -58,6 +58,9 @@ uint8_t  battPct();                    // calibrated when SETUP > BATTERY was re
 bool     battCalibrate(uint16_t* mvOut);   // store the current reading as 100 %; false if not near full
 void     halChargingMode(bool on);     // charging screen: 30 % backlight, no screen sleep
 bool     sdBegin();                    // SD card mounted (lazily)
+bool     halScreenOff();               // panel asleep
+void     halWakeScreen();              // wake the panel (as a key would); the lock overlay stays
+void     halAlertFlash();              // blink the screen + keyboard light (keyboard only when dark)
 
 // ---------------------------------------------------------------- pages
 enum Page : uint8_t {
@@ -65,7 +68,7 @@ enum Page : uint8_t {
   P_CORE, P_CORE_DMS, P_CORE_EDIT, P_CORE_CHAT, P_CORE_HEARD,
   P_TASTIC, P_MT_DMS, P_MT_EDIT, P_MT_CHAT, P_MT_HEARD,
   P_SETUP, P_SET_NAME, P_SET_MT, P_SET_MC, P_SET_DISPLAY,
-  P_SET_BATTERY, P_CHARGING, P_SET_TIME,
+  P_SET_BATTERY, P_CHARGING, P_SET_TIME, P_SET_ALERTS,
   P_COUNT
 };
 struct Ctx {
@@ -83,7 +86,7 @@ Page        page();
 lv_group_t* group();
 bool        typing();                  // a text field has the focus
 bool        handleKey(uint32_t key);   // hotkeys when not typing; true = eaten
-void        toast(const char* text, uint32_t ms = 1600);
+void        toast(const char* text, uint32_t ms = 1600, bool top = false);   // top: under the header
 void        noteActivity();
 bool        keyNav();                  // last input was the trackball (highlight on)
 void        setKeyNav(bool on);        // touch: false
@@ -128,6 +131,7 @@ void buildSetup(lv_obj_t* b);     void buildSetName(lv_obj_t* b);  void buildSet
 void buildSetMc(lv_obj_t* b);     void buildSetDisplay(lv_obj_t* b);
 void buildSetBattery(lv_obj_t* b); void buildCharging(lv_obj_t* b); void refreshCharging(uint32_t now);
 void buildSetTime(lv_obj_t* b);
+void buildSetAlerts(lv_obj_t* b);
 
 // MeshCore advert: popup asking FLOOD or LOCAL (zero hop), then sends it (PagesMesh.cpp)
 void advertPopup();

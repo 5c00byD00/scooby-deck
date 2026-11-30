@@ -108,7 +108,9 @@ static void storeMsg(uint32_t from, uint32_t peer, uint32_t id, uint8_t chan, bo
     msgsChanged();
     if (!out) s_unread[chan == DM_CHAN ? MT_CHANNELS : (chan < MT_CHANNELS ? chan : 0)]++;
     s_seq++;
+    const Msg copy = m;
     unlock();
+    if (!out) onIncoming(copy);   // alerts (UI); outside the lock
 }
 
 static void noteNode(const Lora::Packet& pk, const Header& h) {

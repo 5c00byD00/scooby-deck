@@ -8,6 +8,9 @@
 #include "ScoobyVersion.h"
 #include "Clock.h"
 #include "Favs.h"
+#include "Alerts.h"
+#include "McStore.h"
+#include "DualMeshMt.h"
 
 LV_FONT_DECLARE(sd_font_term16);
 LV_FONT_DECLARE(sd_font_term32);
@@ -90,6 +93,7 @@ static const PageDef kPages[P_COUNT] = {
   /* P_SET_BATTERY */ { "SETUP  BATTERY",     buildSetBattery, P_SETUP, false },
   /* P_CHARGING    */ { nullptr,              buildCharging,   P_SET_BATTERY, false },
   /* P_SET_TIME    */ { "SETUP  TIME",        buildSetTime,    P_SETUP, false },
+  /* P_SET_ALERTS  */ { "SETUP  ALERTS",      buildSetAlerts,  P_SETUP, false },
 };
 
 lv_group_t* group() { return s_group; }
@@ -337,17 +341,26 @@ lv_obj_t* frame(const char* title, bool backArrow) {
 
 static void updateHeaderRight() {
   if (!s_hdrRight) return;
-  char c[12], b[24];
+  char c[12], b[32];
   clockHeader(c, sizeof c);
-  snprintf(b, sizeof b, "%s %u%%", c, (unsigned)battPct());
+  // unread messages (CORE + TASTIC) in front of the clock: "[3] 12:34PM 87%"
+  const uint16_t un = unreadAll();
+  if (un) snprintf(b, sizeof b, "[%u] %s %u%%", un > 99 ? 99u : (unsigned)un, c, (unsigned)battPct());
+  else snprintf(b, sizeof b, "%s %u%%", c, (unsigned)battPct());
+  if (strcmp(lv_label_get_text(s_hdrRight), b) == 0) return;
   lv_label_set_text(s_hdrRight, b);
   lv_obj_align(s_hdrRight, LV_ALIGN_RIGHT_MID, -2, 0);
+  // the title gets what is left (clipped, never under the right-hand text)
+  if (s_hdrTitle) {
+    const int rw = (int)strlen(b) * 8;
+    lv_obj_set_width(s_hdrTitle, 320 - 4 - (rw > kHdrRightW ? rw : kHdrRightW) - 8);
+  }
 }
 
 // ============================================================== toast
 static lv_obj_t* s_toast = nullptr;
 static uint32_t s_toastUntil = 0;
-void toast(const char* text, uint32_t ms) {
+void toast(const char* text, uint32_t ms, bool top) {
   if (s_toast) { lv_obj_delete(s_toast); s_toast = nullptr; }
   s_toast = lv_obj_create(lv_layer_top());
   baseStyle(s_toast);
@@ -356,7 +369,8 @@ void toast(const char* text, uint32_t ms) {
   lv_obj_set_style_pad_all(s_toast, 6, 0);
   lv_obj_set_width(s_toast, 300);
   lv_obj_set_height(s_toast, LV_SIZE_CONTENT);
-  lv_obj_align(s_toast, LV_ALIGN_BOTTOM_MID, 0, -40);
+  if (top) lv_obj_align(s_toast, LV_ALIGN_TOP_MID, 0, 24);
+  else lv_obj_align(s_toast, LV_ALIGN_BOTTOM_MID, 0, -40);
   lv_obj_remove_flag(s_toast, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_remove_flag(s_toast, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_t* l = label(s_toast, text);
@@ -435,6 +449,8 @@ void confirm(const char* question, const char* yes, void (*onYes)(void*), void* 
 static lv_obj_t* s_lock = nullptr;
 static lv_obj_t* s_lockHint = nullptr;
 static lv_obj_t* s_lockBatt = nullptr;
+static lv_obj_t* s_lockCredits = nullptr;
+static lv_obj_t* s_lockNew = nullptr;
 static const char* const kLockText = "LOCKED\nhold trackball 3s";
 bool locked() { return s_lock != nullptr; }
 static void lockBattUpdate() {
@@ -443,6 +459,23 @@ static void lockBattUpdate() {
   char b[32];
   snprintf(b, sizeof b, "BATT %u%%  %u.%02u V", (unsigned)battPct(), mv / 1000, mv % 1000 / 10);
   lv_label_set_text(s_lockBatt, b);
+}
+// Unread count on the lock screen: discreet, numbers only (no sender, no text). It takes the
+// credits' place (y 132-166) while there is anything unread.
+static void lockNewUpdate() {
+  if (!s_lockNew || !s_lockCredits) return;
+  const uint16_t mcU = mc::unreadTotal(), mtU = DualMesh::Mt::unreadTotal(), all = mcU + mtU;
+  if (!all) {
+    lv_obj_add_flag(s_lockNew, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(s_lockCredits, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  char b[64];
+  snprintf(b, sizeof b, "%u NEW MESSAGE%s\nCORE %u  TASTIC %u", (unsigned)all, all == 1 ? "" : "S",
+           (unsigned)mcU, (unsigned)mtU);
+  if (strcmp(lv_label_get_text(s_lockNew), b)) lv_label_set_text(s_lockNew, b);
+  lv_obj_remove_flag(s_lockNew, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(s_lockCredits, LV_OBJ_FLAG_HIDDEN);
 }
 void lockEngage() {
   if (s_lock) return;
@@ -459,6 +492,12 @@ void lockEngage() {
   lv_obj_align(v, LV_ALIGN_TOP_MID, 0, 110);
   lv_obj_t* cr = label(s_lock, SCOOBY_CREDITS, FONT_S, pal().dim);
   lv_obj_align(cr, LV_ALIGN_TOP_MID, 0, 132);
+  s_lockCredits = cr;
+  s_lockNew = label(s_lock, "", FONT_M);
+  lv_obj_set_width(s_lockNew, 320);
+  lv_obj_set_style_text_align(s_lockNew, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_lockNew, 0, 134);
+  lockNewUpdate();
   // battery between the credits (ends y 164) and the prompt (starts y 200), theme text colour
   s_lockBatt = label(s_lock, "", FONT_M);
   lv_obj_set_width(s_lockBatt, 320);
@@ -478,7 +517,7 @@ void lockHold(uint32_t held) {
   if (held == 0) { lv_label_set_text(s_lockHint, kLockText); return; }
   if (held >= 3000) {
     lv_obj_delete(s_lock);
-    s_lock = nullptr; s_lockHint = nullptr; s_lockBatt = nullptr;
+    s_lock = nullptr; s_lockHint = nullptr; s_lockBatt = nullptr; s_lockCredits = nullptr; s_lockNew = nullptr;
     s_pending = s_page; s_rebuild = true;   // focus chain back
     return;
   }
@@ -538,6 +577,7 @@ bool handleKey(uint32_t key) {
 // ============================================================== begin / tick
 void begin() {
   loadPrefs();
+  loadAlertPrefs();
   mtFavCount();   // load the favorite list before the radio asks for it
   s_group = lv_group_create();
   lv_group_set_wrap(s_group, true);
@@ -588,6 +628,7 @@ void tick(uint32_t now) {
     s_lastRefresh = now;
     updateHeaderRight();
     lockBattUpdate();
+    lockNewUpdate();
     if (s_page == P_HOME) refreshHome(now);
     else if (s_page == P_BOOT) refreshBoot(now);
     else if (s_page == P_CHARGING) refreshCharging(now);
