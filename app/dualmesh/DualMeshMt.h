@@ -15,7 +15,7 @@ static const uint16_t MAX_MSGS = 96;
 
 struct Msg {
     uint32_t ms;          // millis() when stored
-    uint32_t epoch;       // 0 = unknown
+    uint32_t epoch;       // Unix seconds when stored (v3), 0 = clock not set
     uint32_t from;        // node number (ours for outgoing)
     uint32_t peer;        // DM: the other node; channel: 0
     uint32_t id;          // packet id
@@ -25,6 +25,7 @@ struct Msg {
     int8_t   snr4;
     int16_t  rssi;
     uint8_t  unread;      // incoming, not yet seen (v1.2.0)
+    uint8_t  restored;    // v3: loaded from flash at boot (ms is meaningless; use epoch)
     char     text[200];
 };
 
@@ -65,6 +66,7 @@ void     deleteDm(uint32_t peer);         // drop a DM conversation
 bool     deleteNode(uint32_t num);        // drop a node from the heard list (it comes back when heard)
 bool     isFavourite(uint32_t num);       // v3: implemented by the UI (ui/Favs.cpp); kept when the table is full
 uint32_t changeSeq();                     // bumps when anything changes
+void     flushMsgs();                     // v3: save unsaved chat history now (screen off)
 
 // Nodes
 uint8_t  nodeCount();

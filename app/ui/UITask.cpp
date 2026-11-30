@@ -16,6 +16,7 @@
 #include "Ui.h"
 #include "McStore.h"
 #include "Clock.h"
+#include "DualMeshMt.h"
 
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 
@@ -60,6 +61,8 @@ void screenOff(bool lock) {
   if (g->display) g->display->turnOff();
   g->keyboard.setBacklight(0);
   g->off = true;
+  mc::flush();                 // v3: unsaved chat history to flash before the deck may be switched off
+  DualMesh::Mt::flushMsgs();
   setCpuFrequencyMhz(80);   // the radio task keeps running; UI work is idle
 }
 

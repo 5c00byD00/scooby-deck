@@ -1,6 +1,7 @@
 // Scooby Deck v3 — CORE (MeshCore) and TASTIC (Meshtastic) pages: last heard, channels with
 // counters, DMs, chats with delivery state, channel add/remove (slot 0 protected).
 // Copyright (C) 2026 Scooby Deck contributors. GPL-3.0-or-later.
+#include <time.h>
 #include <Arduino.h>
 #include <string.h>
 #include <ctype.h>
@@ -574,7 +575,10 @@ void buildMtChat(lv_obj_t* b) {
                                     : (m.chan == Mt::DM_CHAN && (m.outgoing ? m.peer : m.from) == ctx.mtPeer);
     if (!mine) continue;
     char age[8], line[260];
-    ageText((millis() - m.ms) / 1000, age, sizeof age);
+    const time_t tnow = time(nullptr);
+    if (m.epoch && tnow > 1600000000) ageText(tnow > (time_t)m.epoch ? (uint32_t)(tnow - m.epoch) : 0, age, sizeof age);
+    else if (m.restored) snprintf(age, sizeof age, "?");   // from before power-off, clock unknown
+    else ageText((millis() - m.ms) / 1000, age, sizeof age);
     if (m.outgoing) {
       const char* st;
       if (m.chan == Mt::DM_CHAN) st = m.state == 2 ? " [ACK]" : m.state == 3 ? " [FAIL]" : m.state == 4 ? " [NO KEY]" : " [..]";

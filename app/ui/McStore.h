@@ -1,4 +1,4 @@
-// Scooby Deck v3 — MeshCore chat history and delivery tracking (RAM, PSRAM ring).
+// Scooby Deck v3 — MeshCore chat history and delivery tracking (PSRAM ring, saved to SPIFFS).
 // Copyright (C) 2026 Scooby Deck contributors. GPL-3.0-or-later.
 #pragma once
 #include <stdint.h>
@@ -30,7 +30,8 @@ struct Msg {
 static const uint8_t DM = 0xFF;
 
 void     begin();
-void     loop(uint32_t now);                         // ACK timeouts and retries
+void     loop(uint32_t now);                         // ACK timeouts and retries; loads / saves history
+void     flush();                                     // save unsaved history now (screen off)
 uint32_t seq();                                      // bumps on every change
 uint16_t count();
 const Msg* at(uint16_t i);                           // 0 = oldest

@@ -12,7 +12,7 @@ namespace Store {
 
 static const uint8_t MAGIC[4] = { 'S', 'D', 'M', '1' };
 static const size_t  HDR = 12;
-static const size_t  MAX_BLOB = 16384;
+static const size_t  MAX_BLOB = 49152;   // v3: chat history (~28 KB worst case per mesh)
 static bool     s_ok = false;
 static uint32_t s_triedAt = 0;
 static bool     s_tried = false;

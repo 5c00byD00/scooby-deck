@@ -16,6 +16,7 @@
 #include <esp_mac.h>
 #include <esp_heap_caps.h>
 #include <string.h>
+#include <time.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
@@ -49,6 +50,12 @@ static bool     s_announced = false;
 static uint32_t s_announceAt = 0;
 static const uint32_t ANNOUNCE_EVERY_MS = 3u * 3600u * 1000u;
 static uint32_t s_saveAt = 0;
+
+// Chat history persistence (v3): /dm_mtmsg3.bin on SPIFFS, loaded on the first poll().
+static bool     s_msgsLoaded = false;
+static bool     s_msgsDirty = false;
+static uint32_t s_msgsDirtyAt = 0;
+static inline void msgsChanged() { s_msgsDirty = true; }
 
 static void rnd(uint8_t* out, size_t n) { esp_fill_random(out, n); }
 
@@ -96,6 +103,9 @@ static void storeMsg(uint32_t from, uint32_t peer, uint32_t id, uint8_t chan, bo
     m.state = state; m.rssi = rssi; m.snr4 = snr4;
     strncpy(m.text, text ? text : "", sizeof m.text - 1);
     m.unread = out ? 0 : 1;
+    const time_t t = time(nullptr);
+    m.epoch = t > 1600000000 ? (uint32_t)t : 0;
+    msgsChanged();
     if (!out) s_unread[chan == DM_CHAN ? MT_CHANNELS : (chan < MT_CHANNELS ? chan : 0)]++;
     s_seq++;
     unlock();
@@ -180,7 +190,7 @@ void begin(DualMeshRadioWrapper* radio) {
     if (!s_lock) s_lock = xSemaphoreCreateRecursiveMutex();
     if (!s_msgs) {
         s_msgs = (Msg*)heap_caps_calloc(MAX_MSGS, sizeof(Msg), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!s_msgs) s_msgs = (Msg*)calloc(32, sizeof(Msg));
+        if (!s_msgs) s_msgs = (Msg*)calloc(MAX_MSGS, sizeof(Msg));   // was 32: the ring indexes MAX_MSGS slots
     }
     uint8_t mac[6] = {0};
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
@@ -264,7 +274,7 @@ static void handle(const Lora::Packet& pk) {
         lock();
         for (uint16_t i = 0; i < s_count; i++) {
             Msg& m = s_msgs[(s_head + i) % MAX_MSGS];
-            if (m.outgoing && m.chan != DM_CHAN && m.id == h.id && m.state != 2) { m.state = 2; s_seq++; s_diag.ackRx++; }
+            if (m.outgoing && m.chan != DM_CHAN && m.id == h.id && m.state != 2) { m.state = 2; s_seq++; s_diag.ackRx++; msgsChanged(); }
         }
         unlock();
         Serial.printf("[mt] SELF echo id=%08lx hash=0x%02x rssi=%d (relayed by a neighbour)\n",
@@ -375,14 +385,111 @@ static void dmState(uint32_t id, uint32_t /*to*/, Lora::Dm::State st, uint8_t /*
         Msg& m = s_msgs[(s_head + i) % MAX_MSGS];
         if (m.outgoing && m.chan == DM_CHAN && m.id == id) {
             if (st == Lora::Dm::ST_DELIVERED && m.state != Lora::Dm::ST_DELIVERED) s_diag.ackRx++;
-            m.state = (uint8_t)st; s_seq++;
+            m.state = (uint8_t)st; s_seq++; msgsChanged();
         }
     }
     unlock();
 }
 
+// Blob: u8 version | u8 0 | u16 sizeof(Msg) | u16 count | u16 0, then per message,
+// oldest first: the fixed fields (everything before `text`), u8 text length, the text.
+static const size_t kMsgFixed = offsetof(Msg, text);
+static size_t msgBlobCap() { return 8 + (size_t)MAX_MSGS * (kMsgFixed + 1 + sizeof(((Msg*)0)->text)); }
+static uint8_t* bigAlloc(size_t n) {
+    uint8_t* b = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return b ? b : (uint8_t*)malloc(n);
+}
+
+static void loadMsgs() {
+    s_msgsLoaded = true;
+    if (!s_msgs) return;
+    const size_t cap = msgBlobCap();
+    uint8_t* b = bigAlloc(cap);
+    if (!b) return;
+    const long n = Store::get("mtmsg3", b, cap);
+    uint16_t sz = 0, cnt = 0;
+    if (n >= 8) { memcpy(&sz, b + 2, 2); memcpy(&cnt, b + 4, 2); }
+    if (n < 8 || b[0] != 1 || sz != sizeof(Msg)) { free(b); Serial.println("[mt-msg] no saved history"); return; }
+    lock();
+    // Keep boot-time traffic (heard before the load) after the saved history.
+    const uint16_t ringCap = MAX_MSGS;
+    Msg* live = (Msg*)bigAlloc(sizeof(Msg) * (s_count ? s_count : 1));
+    const uint16_t nLive = live ? s_count : 0;
+    for (uint16_t i = 0; i < nLive; i++) live[i] = s_msgs[(s_head + i) % MAX_MSGS];
+    const uint16_t room = (uint16_t)(ringCap - nLive);
+    // count valid records first, then keep the newest `room` of them
+    size_t at = 8; uint16_t valid = 0;
+    for (uint16_t i = 0; i < cnt; i++) {
+        if (at + kMsgFixed + 1 > (size_t)n) break;
+        const uint8_t tl = b[at + kMsgFixed];
+        if (tl >= sizeof(((Msg*)0)->text) || at + kMsgFixed + 1 + tl > (size_t)n) break;
+        at += kMsgFixed + 1 + tl; valid++;
+    }
+    const uint16_t skip = valid > room ? valid - room : 0;
+    uint16_t w = 0;
+    at = 8;
+    for (uint16_t i = 0; i < valid; i++) {
+        const uint8_t tl = b[at + kMsgFixed];
+        if (i >= skip) {
+            Msg& m = s_msgs[w++];
+            memset(&m, 0, sizeof m);
+            memcpy(&m, b + at, kMsgFixed);
+            memcpy(m.text, b + at + kMsgFixed + 1, tl);
+            m.restored = 1; m.ms = 0;
+            // the DM job died with the power: no delivery report will come
+            if (m.outgoing && m.chan == DM_CHAN && (m.state == Lora::Dm::ST_SENDING || m.state == Lora::Dm::ST_WAIT_KEY))
+                m.state = Lora::Dm::ST_FAILED;
+        }
+        at += kMsgFixed + 1 + tl;
+    }
+    for (uint16_t i = 0; i < nLive; i++) s_msgs[w++] = live[i];
+    s_head = 0; s_count = w;
+    memset(s_unread, 0, sizeof s_unread);
+    for (uint16_t i = 0; i < s_count; i++) {
+        const Msg& m = s_msgs[i];
+        if (m.unread) s_unread[m.chan == DM_CHAN ? MT_CHANNELS : (m.chan < MT_CHANNELS ? m.chan : 0)]++;
+    }
+    s_seq++;
+    s_msgsDirty = nLive > 0;
+    unlock();
+    free(live); free(b);
+    Serial.printf("[mt-msg] restored %u messages\n", (unsigned)(valid - skip));
+}
+
+static void saveMsgs() {
+    if (!s_msgs) return;
+    const size_t cap = msgBlobCap();
+    uint8_t* b = bigAlloc(cap);
+    if (!b) return;
+    lock();
+    b[0] = 1; b[1] = 0;
+    const uint16_t sz = sizeof(Msg), cnt = s_count, z = 0;
+    memcpy(b + 2, &sz, 2); memcpy(b + 4, &cnt, 2); memcpy(b + 6, &z, 2);
+    size_t at = 8;
+    for (uint16_t i = 0; i < s_count; i++) {
+        const Msg& m = s_msgs[(s_head + i) % MAX_MSGS];
+        const uint8_t tl = (uint8_t)strnlen(m.text, sizeof m.text - 1);
+        memcpy(b + at, &m, kMsgFixed); at += kMsgFixed;
+        b[at++] = tl;
+        memcpy(b + at, m.text, tl); at += tl;
+    }
+    s_msgsDirty = false;
+    unlock();
+    if (!Store::put("mtmsg3", b, at)) s_msgsDirty = true;   // retried on the next round
+    free(b);
+    s_msgsDirtyAt = 0;
+}
+
+void flushMsgs() { if (s_msgsLoaded && s_msgsDirty) saveMsgs(); }
+
 void poll() {
     if (!s_radio) return;
+    if (!s_msgsLoaded && Store::ready()) loadMsgs();
+    if (s_msgsLoaded && s_msgsDirty) {
+        const uint32_t now = millis();
+        if (!s_msgsDirtyAt) s_msgsDirtyAt = now | 1;
+        else if (now - s_msgsDirtyAt >= 15000) saveMsgs();
+    }
     static bool hooked = false;
     if (!hooked) { Lora::Dm::onState(dmState); hooked = true; }
     Lora::Packet pk;
@@ -433,7 +540,9 @@ static void recountDmUnread() {
 void markRead(uint8_t chan) {
     lock();
     for (uint16_t i = 0; s_msgs && i < s_count; i++) { Msg& m = s_msgs[(s_head + i) % MAX_MSGS]; if (m.chan == chan) m.unread = 0; }
-    s_unread[chan == DM_CHAN ? MT_CHANNELS : (chan < MT_CHANNELS ? chan : 0)] = 0;
+    uint16_t& u = s_unread[chan == DM_CHAN ? MT_CHANNELS : (chan < MT_CHANNELS ? chan : 0)];
+    if (u) msgsChanged();
+    u = 0;
     s_seq++;
     unlock();
 }
@@ -442,7 +551,7 @@ void markReadDm(uint32_t peer) {
     lock();
     bool any = false;
     for (uint16_t i = 0; i < s_count; i++) { Msg& m = s_msgs[(s_head + i) % MAX_MSGS]; if (m.chan == DM_CHAN && m.peer == peer && m.unread) { m.unread = 0; any = true; } }
-    if (any) { recountDmUnread(); s_seq++; }
+    if (any) { recountDmUnread(); s_seq++; msgsChanged(); }
     unlock();
 }
 uint16_t unreadDm(uint32_t peer) {
@@ -473,7 +582,7 @@ void deleteDm(uint32_t peer) {
     }
     s_count = w;
     recountDmUnread();
-    s_seq++;
+    s_seq++; msgsChanged();
     unlock();
 }
 bool deleteNode(uint32_t num) {
