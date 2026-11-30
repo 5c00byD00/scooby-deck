@@ -188,6 +188,7 @@ jobs:
       - name: Verify downloads
         if: steps.ver.outputs.skip != 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ver.outputs.tag }}
           PREFIX: ${{ steps.meta.outputs.prefix }}
         run: |
