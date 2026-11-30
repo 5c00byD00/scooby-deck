@@ -25,7 +25,7 @@ Build: `pio run -e LilyGo_TDeck_companion_radio_touch -t mergebin`
 - Meshtastic — Meshtastic LLC and contributors, GPL-3.0 (protocol)
 
 
-## v2.0.0-dev (branch `v2`, nightly-v2), basic v2, not yet tested on hardware
+## v2.0.x (branch `v2`), numbered Latest releases
 
 A slimmed-down rebuild of the UI. Everything WadaMesh-specific that is not needed
 for two-mesh texting is switched off; the MeshCore and Meshtastic stacks are untouched.

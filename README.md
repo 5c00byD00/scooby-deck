@@ -51,10 +51,10 @@ SquachWatch-CYD (skizzophrenic).
   settings are kept in files on the internal SPIFFS partition (see *Where settings live* below).
 
 ## Flashing
-> **v2 nightly (bleeding edge):** every push to the `v2` branch is built automatically into the
-> [`nightly-v2` pre-release](https://github.com/5c00byD00/scooby-deck/releases/tag/nightly-v2)
-> (`scooby-deck-tdeckplus-nightly-v2-merged.bin` at 0x0, `-app.bin` at 0x10000). Untested; for daily use take the Latest release.
-> v2 is **2.0.0-dev**: a slim rebuild (HOME dashboard with CORE / SETUP / TASTIC, LongFast by default); see [SCOOBY_DECK.md](SCOOBY_DECK.md#v200-dev-branch-v2-nightly-v2-basic-v2-not-yet-tested-on-hardware) and `docs/screenshots/v2/`.
+> **v2 releases:** each push to the `v2` branch that changes firmware is cut as a new numbered
+> release (`v2.0.1`, `v2.0.2`, …) and marked Latest. Files: `scooby-deck-tdeckplus-vX.Y.Z-merged.bin`
+> at 0x0, `-app.bin` at 0x10000. The on-device version string matches the tag (a local untagged
+> build still shows `2.0.0-dev`). See [SCOOBY_DECK.md](SCOOBY_DECK.md#v20x-branch-v2-numbered-latest-releases) and `docs/screenshots/v2/`.
 
 Each release has two files:
 

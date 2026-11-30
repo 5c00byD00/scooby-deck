@@ -2,7 +2,9 @@
 // (GPL-3.0), MeshCore (MIT) and Meshtastic (GPL-3.0) protocols.
 #pragma once
 #define SCOOBY_DECK_NAME    "Scooby Deck"
-#define SCOOBY_DECK_VERSION "2.0.0-dev"
+#ifndef SCOOBY_DECK_VERSION
+#define SCOOBY_DECK_VERSION "2.0.0-dev"   // local untagged builds; CI sets this from the release tag
+#endif
 
 // The ASCII banner of the boot screen and (v2) the lock screen.
 #define SCOOBY_BANNER \

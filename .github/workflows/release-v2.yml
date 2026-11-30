@@ -1,0 +1,207 @@
+name: release-v2
+
+# Numbered v2 releases for the LilyGO T-Deck Plus.
+# Every firmware-changing push to v2 (or a manual run) builds
+#   pio run -e LilyGo_TDeck_companion_radio_touch -t mergebin
+# then publishes a new v2.0.N GitHub release marked Latest.
+# The only nightly in this repo is v3's; this workflow never creates nightly-v2.
+#
+# Loop guards:
+#  - triggers on branch pushes to v2 only (creating the release tag does not re-run)
+#  - never commits back to the branch
+#  - skips if this commit is already a numbered v2.x.y release
+#  - skips a workflow-only push once a numbered v2.x.y tag already exists
+#    (the first numbered release is still cut when no v2.X.Y tag exists yet)
+
+on:
+  push:
+    branches: [v2]
+  workflow_dispatch:
+
+permissions:
+  contents: write          # create the v2.x.y tag + Latest release (nothing more)
+
+concurrency:
+  group: release-v2
+  cancel-in-progress: false  # queue, never overlap; versions must stay unique
+
+env:
+  PIO_ENV: LilyGo_TDeck_companion_radio_touch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Fetch tags + decide the next version
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin
+
+          # Exact numeric tags only (v2.0.1). v2.0.0-beta is not a v2.0.0.
+          prev=$(git tag -l 'v2.*.*' | grep -E '^v2\.[0-9]+\.[0-9]+$' | sort -t. -k1,1 -k2,2n -k3,3n | tail -1 || true)
+          already=$(git tag -l 'v2.*.*' --points-at "$GITHUB_SHA" | grep -E '^v2\.[0-9]+\.[0-9]+$' | tail -1 || true)
+
+          if [ -n "$already" ]; then
+            if gh release view "$already" >/dev/null 2>&1; then
+              echo "This commit is already released as $already; nothing to do."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Tag $already is on this commit but has no release; will publish it."
+            NEXT=$already
+          else
+            if [ -n "$prev" ]; then
+              # Workflow-only push: do not mint another numbered firmware release.
+              if [ "$EVENT_NAME" = "push" ] && [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+                changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" || true)
+                if [ -n "$changed" ] && ! echo "$changed" | grep -qvE '^\.github/'; then
+                  echo "Workflow-only push after $prev; skipping a new numbered release."
+                  echo "skip=true" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              fi
+              IFS=. read -r maj min pat <<< "${prev#v}"
+              NEXT="v${maj}.${min}.$((pat + 1))"
+            else
+              NEXT=v2.0.1
+            fi
+          fi
+
+          VER="${NEXT#v}"
+          if [ -n "$prev" ]; then
+            RANGE="${prev}..$GITHUB_SHA"
+          elif git rev-parse -q --verify refs/tags/v2.0.0-beta >/dev/null; then
+            RANGE="v2.0.0-beta..$GITHUB_SHA"
+          else
+            RANGE="$GITHUB_SHA"
+          fi
+
+          echo "Next release: $NEXT (on-device string $VER)"
+          echo "Commits: $RANGE"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "tag=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "range=$RANGE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          python-version: '3.13'
+
+      - name: Cache PlatformIO (packages, platforms, lib deps)
+        if: steps.ver.outputs.skip != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+            .pio/libdeps
+          key: pio-${{ runner.os }}-${{ env.PIO_ENV }}-${{ hashFiles('platformio.ini', 'variants/lilygo_tdeck/**/*.ini') }}
+          restore-keys: pio-${{ runner.os }}-${{ env.PIO_ENV }}-
+
+      - name: Install PlatformIO (same version as the local build)
+        if: steps.ver.outputs.skip != 'true'
+        run: pip install "platformio==6.2.0"
+
+      - name: Build + merge (version from the tag; no baked Wi-Fi credentials)
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          unset WIFI_SSID WIFI_PWD
+          export PLATFORMIO_BUILD_FLAGS="-DSCOOBY_DECK_VERSION='\"${{ steps.ver.outputs.ver }}\"'"
+          start=$(date +%s)
+          pio run -e "$PIO_ENV" -t mergebin
+          echo "BUILD_SECS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: Collect bins + notes
+        if: steps.ver.outputs.skip != 'true'
+        id: meta
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          VER: ${{ steps.ver.outputs.ver }}
+          RANGE: ${{ steps.ver.outputs.range }}
+        run: |
+          set -euo pipefail
+          PREFIX="scooby-deck-tdeckplus-$TAG"
+          B=.pio/build/$PIO_ENV
+          mkdir -p upload
+          cp "$B/firmware-merged.bin" "upload/${PREFIX}-merged.bin"
+          cp "$B/firmware.bin"        "upload/${PREFIX}-app.bin"
+          M_SHA=$(sha256sum "upload/${PREFIX}-merged.bin" | cut -d' ' -f1)
+          A_SHA=$(sha256sum "upload/${PREFIX}-app.bin"    | cut -d' ' -f1)
+          M_SIZE=$(stat -c %s "upload/${PREFIX}-merged.bin")
+          A_SIZE=$(stat -c %s "upload/${PREFIX}-app.bin")
+          DATE=$(date -u '+%Y-%m-%d %H:%M UTC')
+          {
+            echo "**Scooby Deck $TAG** for the LilyGO T-Deck Plus."
+            echo
+            echo "On-device version string: \`$VER\`. Built $DATE (${BUILD_SECS}s, [run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID))."
+            echo
+            echo "### Flash"
+            echo
+            echo "| File | Flash at | Size | SHA-256 |"
+            echo "|---|---|---|---|"
+            echo "| \`${PREFIX}-merged.bin\` | 0x0 (full image: new boards / recovery) | $M_SIZE | \`$M_SHA\` |"
+            echo "| \`${PREFIX}-app.bin\` | 0x10000 (app-only update; keeps settings) | $A_SIZE | \`$A_SHA\` |"
+            echo
+            echo "Example: \`esptool.py --chip esp32s3 write_flash 0x0 ${PREFIX}-merged.bin\` or \`... write_flash 0x10000 ${PREFIX}-app.bin\`."
+            echo
+            echo "### Commits since the previous v2 tag"
+            echo
+            git log --oneline "$RANGE" || git log --oneline -15
+          } > notes.md
+          cat notes.md
+          echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+          echo "m_sha=$M_SHA" >> "$GITHUB_OUTPUT"
+          echo "a_sha=$A_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Tag the commit and publish the Latest release
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" upload/*.bin --clobber
+            gh release edit "$TAG" --latest --prerelease=false \
+              --title "Scooby Deck $TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag --latest \
+              --title "Scooby Deck $TAG" --notes-file notes.md upload/*.bin
+          fi
+
+      - name: Verify downloads
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          PREFIX: ${{ steps.meta.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          sleep 5
+          for f in merged:${{ steps.meta.outputs.m_sha }} app:${{ steps.meta.outputs.a_sha }}; do
+            kind=${f%%:*}; want=${f#*:}
+            got=$(curl -fsSL "$base/$PREFIX-$kind.bin" | sha256sum | cut -d' ' -f1)
+            echo "$kind: $got"
+            [ "$got" = "$want" ] || { echo "SHA mismatch for $kind"; exit 1; }
+          done
+          gh release view "$TAG" --json isLatest,isPrerelease,tagName \
+            --jq '"\(.tagName) latest=\(.isLatest) prerelease=\(.isPrerelease)"'
+          # isLatest should be true
+          latest=$(gh release view "$TAG" --json isLatest --jq .isLatest)
+          [ "$latest" = "true" ] || { echo "Release was not marked Latest"; exit 1; }
