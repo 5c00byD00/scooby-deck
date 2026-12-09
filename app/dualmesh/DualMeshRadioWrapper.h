@@ -42,6 +42,12 @@ struct RadioStats {
 };
 }
 
+namespace DualMesh {
+// v3: every frame that goes on / comes off the air through this wrapper (main loop task only):
+// mesh 0 = MeshCore, 1 = Meshtastic. Implemented by the UI (ui/Link.cpp, LINK / SIGNAL page).
+void onLinkFrame(uint8_t mesh, bool tx, const uint8_t* d, uint16_t n, int16_t rssi, int8_t snr4);
+}
+
 class DualMeshRadioWrapper : public CustomSX1262Wrapper {
 public:
     DualMeshRadioWrapper(CustomSX1262& radio, mesh::MainBoard& board) : CustomSX1262Wrapper(radio, board) {}

@@ -44,7 +44,10 @@ const char* volumeName(uint8_t v) { return kVol[v < 3 ? v : 0]; }
 struct Req { uint8_t tone, vol; };
 static QueueHandle_t s_q = nullptr;
 static volatile bool s_busy = false;
+static volatile uint32_t s_played = 0, s_failed = 0;
 bool busy() { return s_busy; }
+uint32_t played() { return s_played; }
+uint32_t failed() { return s_failed; }
 
 static bool i2sUp() {
   i2s_config_t c = {};
@@ -110,8 +113,10 @@ static void task(void*) {
     if (i2sUp()) {
       render(kTones[r.tone], kAmp[r.vol < 3 ? r.vol : 0]);
       i2s_driver_uninstall(kPort);
+      s_played++;
     } else {
       Serial.println("[beep] I2S init failed");
+      s_failed++;
     }
     s_busy = false;
   }
@@ -125,6 +130,7 @@ void play(uint8_t tone, uint8_t vol) {
     xTaskCreatePinnedToCore(task, "beep", 3072, nullptr, 2, nullptr, 1);
   }
   const Req r = { tone, vol };
+  s_busy = true;   // until the task has played it
   xQueueOverwrite(s_q, &r);
 }
 

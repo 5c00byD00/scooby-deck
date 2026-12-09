@@ -94,6 +94,9 @@ static const PageDef kPages[P_COUNT] = {
   /* P_CHARGING    */ { nullptr,              buildCharging,   P_SET_BATTERY, false },
   /* P_SET_TIME    */ { "SETUP  TIME",        buildSetTime,    P_SETUP, false },
   /* P_SET_ALERTS  */ { "SETUP  ALERTS",      buildSetAlerts,  P_SETUP, false },
+  /* P_SET_GPS     */ { "SETUP  LOCATION",    buildSetGps,     P_SETUP, false },
+  /* P_LINK        */ { "LINK / SIGNAL",      buildLink,       P_SETUP, false },
+  /* P_SELFTEST    */ { "SETUP  SELF TEST",   buildSelfTest,   P_SETUP, false },
 };
 
 lv_group_t* group() { return s_group; }
@@ -258,6 +261,16 @@ lv_obj_t* row(lv_obj_t* lst, const char* left, const char* right, lv_event_cb_t 
     if (s_group) lv_group_add_obj(s_group, r);
   }
   return r;
+}
+
+void rowSet(lv_obj_t* r, const char* right) {
+  if (!r || lv_obj_get_child_count(r) < 2) return;
+  lv_obj_t* rr = lv_obj_get_child(r, 1);
+  if (!strcmp(lv_label_get_text(rr), right)) return;
+  lv_label_set_text(rr, right);
+  lv_obj_update_layout(rr);
+  lv_obj_align(rr, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_set_width(lv_obj_get_child(r, 0), 300 - lv_obj_get_width(rr) - 12);
 }
 
 lv_obj_t* textField(lv_obj_t* parent, int x, int y, int w, const char* text, size_t maxLen) {
@@ -553,6 +566,8 @@ bool handleKey(uint32_t key) {
     case 't': go(P_TASTIC); return true;
     case 'p': case 's': go(P_SETUP); return true;
     case 'h': go(P_HOME); return true;
+    case 'l': go(P_LINK); return true;      // v3: LINK / SIGNAL from anywhere (not while typing)
+    case 'g': go(P_SET_GPS); return true;   // v3: LOCATION
     case 'b': case 0x08: case 0x1B: back(); return true;
     case ' ':
       // Space: a 1 s "LOCKING" countdown, then screen + keyboard light off and the lock screen.
@@ -623,6 +638,15 @@ void tick(uint32_t now) {
     s_focusIdx = -1;
     const uint32_t n = lv_group_get_obj_count(group());
     for (uint32_t i = 0; f && i < n; i++) if (lv_group_get_obj_by_index(group(), i) == f) { s_focusIdx = (int)i; break; }
+  }
+  // live pages: 4 updates a second
+  static uint32_t s_liveAt = 0;
+  if ((s_page == P_LINK || s_page == P_SET_GPS || s_page == P_SELFTEST) && !locked() && !popupOpen() &&
+      now - s_liveAt >= 250) {
+    s_liveAt = now;
+    if (s_page == P_LINK) refreshLink(now);
+    else if (s_page == P_SET_GPS) refreshGps(now);
+    else refreshSelfTest(now);
   }
   if (now - s_lastRefresh >= 1000) {
     s_lastRefresh = now;

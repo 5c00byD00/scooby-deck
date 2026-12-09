@@ -11,6 +11,7 @@
 #include "Ui.h"
 #include "Alerts.h"
 #include "Beeper.h"
+#include "Gps.h"
 #include "DualMeshConfig.h"
 #include "DualMeshMt.h"
 #include "ScoobyVersion.h"
@@ -157,6 +158,13 @@ void buildSetup(lv_obj_t* b) {
     snprintf(r, sizeof r, "%s >", !a.on ? "OFF" : a.tone ? beep::toneName(a.tone) : "SILENT");
     row(l, "8 ALERTS", r, [](lv_event_t*) { go(P_SET_ALERTS); });
   }
+  {
+    const gps::Status g = gps::status();
+    snprintf(r, sizeof r, "%s >", !g.on ? "OFF" : g.valid ? "FIX" : g.uart ? "SEARCHING" : "NO DATA");
+    row(l, "9 LOCATION", r, [](lv_event_t*) { go(P_SET_GPS); });
+  }
+  row(l, "10 LINK / SIGNAL", ">", [](lv_event_t*) { go(P_LINK); });
+  row(l, "11 SELF TEST", ">", [](lv_event_t*) { go(P_SELFTEST); });
   lv_obj_t* help = label(l, "LISTENING TO cycles MESHTASTIC >\nMESHCORE > BOTH (BOTH = time-sliced\non one radio).", FONT_S, pal().dim);
   lv_obj_set_width(help, lv_pct(100));
   lv_obj_t* foot = label(b, "tap: cycle / open    B: home", FONT_S, pal().dim);

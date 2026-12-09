@@ -15,5 +15,7 @@ uint8_t     volumeCount();
 const char* volumeName(uint8_t v);          // LOW / MED / HIGH
 void        play(uint8_t tone, uint8_t vol); // non-blocking; a new tone replaces a queued one
 bool        busy();
+uint32_t    played();                       // tones finished since boot (I2S driver came up)
+uint32_t    failed();                       // tones whose I2S setup failed
 
 }  // namespace beep

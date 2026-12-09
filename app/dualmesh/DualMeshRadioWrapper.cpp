@@ -154,6 +154,7 @@ int DualMeshRadioWrapper::recvRaw(uint8_t* bytes, int sz) {
         n_recv++;
     }
     xSemaphoreGive(s_q);
+    if (len > 0) DualMesh::onLinkFrame(0, false, bytes, (uint16_t)len, (int16_t)_lastRssi, (int8_t)(_lastSnr * 4));
     return len;
 }
 
@@ -166,6 +167,7 @@ bool DualMeshRadioWrapper::startSendRaw(const uint8_t* bytes, int len) {
     s_mcTx.len = (uint16_t)len;
     s_mcTx.state = TX_PENDING;
     if (s_irq) xSemaphoreGive(s_irq);    // wake the task out of its listen
+    DualMesh::onLinkFrame(0, true, bytes, (uint16_t)len, 0, 0);
     return true;
 }
 
@@ -252,6 +254,7 @@ bool DualMeshRadioWrapper::queueMeshtastic(const uint8_t* f, uint16_t n) {
         ok = true;
     }
     xSemaphoreGive(s_q);
+    if (ok) DualMesh::onLinkFrame(1, true, f, n, 0, 0);
     return ok;
 }
 
@@ -261,6 +264,7 @@ bool DualMeshRadioWrapper::popMeshtastic(Lora::Packet& pk) {
     bool got = false;
     if (s_mtR != s_mtW) { pk = s_mtRx[s_mtR]; s_mtR = (uint8_t)((s_mtR + 1) % MT_SLOTS); got = true; }
     xSemaphoreGive(s_q);
+    if (got) DualMesh::onLinkFrame(1, false, pk.data, pk.len, pk.rssi, pk.snr4);
     return got;
 }
 

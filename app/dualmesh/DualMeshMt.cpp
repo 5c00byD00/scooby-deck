@@ -525,6 +525,38 @@ uint32_t sendDm(uint32_t to, const char* text) {
     return id;
 }
 
+static size_t putVarint(uint8_t* o, uint64_t v) {
+    size_t n = 0;
+    do { uint8_t b = v & 0x7F; v >>= 7; o[n++] = (uint8_t)(b | (v ? 0x80 : 0)); } while (v);
+    return n;
+}
+static size_t putFixed32(uint8_t* o, uint32_t v) {
+    o[0] = (uint8_t)v; o[1] = (uint8_t)(v >> 8); o[2] = (uint8_t)(v >> 16); o[3] = (uint8_t)(v >> 24);
+    return 4;
+}
+
+bool sendPosition(int32_t latI, int32_t lonI, int32_t altM, uint32_t utc, uint8_t sats, uint8_t prec) {
+    if (cfg().mode == MODE_MESHCORE || !s_radio) return false;
+    const Channel ch = primary();
+    if (!canSend(ch)) return false;
+    if (prec < 32 && prec > 0) {   // as Meshtastic's PositionModule: keep the top bits, centre in the cell
+        const uint32_t mask = 0xFFFFFFFFu << (32 - prec);
+        latI = (int32_t)(((uint32_t)latI & mask) + (1u << (31 - prec)));
+        lonI = (int32_t)(((uint32_t)lonI & mask) + (1u << (31 - prec)));
+    }
+    uint8_t p[64], f[256];
+    size_t n = 0;
+    p[n++] = 0x0D; n += putFixed32(p + n, (uint32_t)latI);            // 1 latitude_i (sfixed32)
+    p[n++] = 0x15; n += putFixed32(p + n, (uint32_t)lonI);            // 2 longitude_i
+    p[n++] = 0x18; n += putVarint(p + n, (uint64_t)(int64_t)altM);    // 3 altitude (int32)
+    if (utc) { p[n++] = 0x25; n += putFixed32(p + n, utc); }          // 4 time (fixed32)
+    p[n++] = 0x28; p[n++] = 0x02;                                     // 5 location_source = LOC_INTERNAL
+    if (sats) { p[n++] = 0x98; p[n++] = 0x01; n += putVarint(p + n, sats); }   // 19 sats_in_view
+    p[n++] = 0xB8; p[n++] = 0x01; n += putVarint(p + n, prec ? prec : 32);     // 23 precision_bits
+    const uint16_t len = buildFrame(ch, s_me, esp_random() | 1u, cfg().mt_hops, (uint8_t)PORT_POSITION, p, n, f);
+    return len && s_radio->queueMeshtastic(f, len);
+}
+
 uint16_t msgCount() { return s_count; }
 bool msgAt(uint16_t i, Msg& out) {
     if (!s_msgs || i >= s_count) return false;

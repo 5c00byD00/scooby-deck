@@ -17,6 +17,8 @@
 #include "McStore.h"
 #include "Clock.h"
 #include "Alerts.h"
+#include "Gps.h"
+#include <Wire.h>
 #include "DualMeshMt.h"
 
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
@@ -38,6 +40,8 @@ struct Dev {
   bool sdMounted = false; uint32_t sdFailMs = 0;
   uint16_t mv = 0; uint8_t pct = 0; uint32_t battMs = 0;
   uint8_t flashStep = 0; uint32_t flashAt = 0;   // alert light flash: 0 idle, 1..6 phases
+  sd::HwInfo hw {};                               // SETUP > SELF TEST
+  bool touchDown = false;
 };
 Dev* g = nullptr;
 
@@ -93,12 +97,14 @@ void readTouch(lv_indev_t*, lv_indev_data_t* d) {
     // Locked: the touchscreen is ignored completely. It neither wakes the panel nor counts as
     // activity (which kept the screen on); a key or the trackball wakes it, and holding the
     // trackball 3 s unlocks. Touch works again once unlocked.
+    if (!g->touchDown) { g->touchDown = true; g->hw.touches++; }
     if (sd::locked()) { d->state = LV_INDEV_STATE_RELEASED; return; }
     d->state = wake() ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
     if (d->state == LV_INDEV_STATE_PRESSED) sd::setKeyNav(false);   // touch: no lasting highlight
   } else {
     d->point.x = x; d->point.y = y;
     d->state = LV_INDEV_STATE_RELEASED;
+    g->touchDown = false;
   }
 }
 
@@ -109,6 +115,8 @@ void readTrackball(lv_indev_t*, lv_indev_data_t* d) {
   int16_t dx = 0, dy = 0;
   bool clicked = false, longPressed = false;
   g->trackball.poll(dx, dy, clicked, longPressed);
+  if (dx || dy) g->hw.balls++;
+  if (clicked) g->hw.clicks++;
   const uint32_t held = g->trackball.heldMs();
   if (sd::page() == sd::P_BOOT && held >= 1500) sd::themeResetDefault();   // safety net
   if (sd::locked()) {
@@ -137,6 +145,7 @@ void readKeyboard(lv_indev_t*, lv_indev_data_t* d) {
   if (g->kbPressed) { g->kbPressed = false; return; }
   const uint8_t k = g->keyboard.readKey();
   if (!k) return;
+  g->hw.keys++;
   if (wake()) return;
   if (sd::handleKey(k)) return;
   uint32_t lk = k;
@@ -194,6 +203,11 @@ void halChargingMode(bool on) {
 }
 uint8_t battPct() { battRead(); return g ? g->pct : 0; }
 bool halScreenOff() { return g && g->off; }
+HwInfo halInfo() { return g ? g->hw : HwInfo{}; }
+bool halI2cProbe(uint8_t addr) {
+  Wire.beginTransmission(addr);
+  return Wire.endTransmission() == 0;
+}
 void halWakeScreen() { if (g) wake(); }
 void halAlertFlash() { if (g && !g->flashStep) { g->flashStep = 1; g->flashAt = millis() - 1000; } }
 bool sdBegin() {
@@ -219,8 +233,9 @@ void UITask::begin(DisplayDriver* display, SensorManager*, NodePrefs*) {
   g->display = static_cast<FaroDisplay*>(display);
   g->power.begin();
   if (g->display) g->display->reinitSpi();
-  g->touch.begin();
-  g->keyboard.begin();
+  g->hw.displayOk = g->display != nullptr;
+  g->hw.touchOk = g->touch.begin();
+  g->hw.keyboardOk = g->keyboard.begin();
   g->trackball.begin();
   mc::begin();
   sd::clockBegin();
@@ -232,12 +247,14 @@ void UITask::begin(DisplayDriver* display, SensorManager*, NodePrefs*) {
   lv_display_set_flush_cb(disp, [](lv_display_t* dd, const lv_area_t* a, uint8_t* px) {
     if (g && g->display) {
       g->display->flush(a->x1, a->y1, a->x2 - a->x1 + 1, a->y2 - a->y1 + 1, reinterpret_cast<const uint16_t*>(px));
+      g->hw.flushes++;
     }
     lv_display_flush_ready(dd);
   });
   lv_display_set_theme(disp, nullptr);
 
   sd::begin();   // loads the UI prefs, makes the group, queues the boot screen
+  sd::gps::begin();   // GPS on/off from /dm_gps3.bin (after main.cpp's applyGpsPrefs)
 
   lv_indev_t* t = lv_indev_create();
   lv_indev_set_type(t, LV_INDEV_TYPE_POINTER);
@@ -269,6 +286,7 @@ void UITask::loop() {
   sd::clockTick(now);
   sd::tick(now);
   sd::alertsTick(now);
+  sd::gps::tick(now);
   alertFlash(now);
 
   const uint32_t sleepMs = (uint32_t)sd::prefs().sleep_s * 1000u;

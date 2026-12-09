@@ -61,6 +61,14 @@ bool     sdBegin();                    // SD card mounted (lazily)
 bool     halScreenOff();               // panel asleep
 void     halWakeScreen();              // wake the panel (as a key would); the lock overlay stays
 void     halAlertFlash();              // blink the screen + keyboard light (keyboard only when dark)
+// SETUP > SELF TEST
+struct HwInfo {
+  bool     displayOk, touchOk, keyboardOk;  // begin() results
+  uint32_t flushes;                         // LVGL -> panel transfers since boot
+  uint32_t keys, balls, clicks, touches;    // input events since boot
+};
+HwInfo   halInfo();
+bool     halI2cProbe(uint8_t addr);
 
 // ---------------------------------------------------------------- pages
 enum Page : uint8_t {
@@ -69,6 +77,7 @@ enum Page : uint8_t {
   P_TASTIC, P_MT_DMS, P_MT_EDIT, P_MT_CHAT, P_MT_HEARD,
   P_SETUP, P_SET_NAME, P_SET_MT, P_SET_MC, P_SET_DISPLAY,
   P_SET_BATTERY, P_CHARGING, P_SET_TIME, P_SET_ALERTS,
+  P_SET_GPS, P_LINK, P_SELFTEST,
   P_COUNT
 };
 struct Ctx {
@@ -109,6 +118,7 @@ lv_obj_t* button(lv_obj_t* parent, const char* text, int x, int y, int w, int h,
 lv_obj_t* list(lv_obj_t* parent, int x, int y, int w, int h);   // scrolling column
 lv_obj_t* row(lv_obj_t* list, const char* left, const char* right, lv_event_cb_t cb, void* ud = nullptr, bool hot = false);
 lv_obj_t* section(lv_obj_t* list, const char* title);
+void      rowSet(lv_obj_t* row, const char* right);           // live-update a row's right-hand value
 lv_obj_t* textField(lv_obj_t* parent, int x, int y, int w, const char* text, size_t maxLen);
 void      styleFocus(lv_obj_t* o);
 void      popupClose();
@@ -132,6 +142,9 @@ void buildSetMc(lv_obj_t* b);     void buildSetDisplay(lv_obj_t* b);
 void buildSetBattery(lv_obj_t* b); void buildCharging(lv_obj_t* b); void refreshCharging(uint32_t now);
 void buildSetTime(lv_obj_t* b);
 void buildSetAlerts(lv_obj_t* b);
+void buildSetGps(lv_obj_t* b);    void refreshGps(uint32_t now);
+void buildLink(lv_obj_t* b);      void refreshLink(uint32_t now);
+void buildSelfTest(lv_obj_t* b);  void refreshSelfTest(uint32_t now);
 
 // MeshCore advert: popup asking FLOOD or LOCAL (zero hop), then sends it (PagesMesh.cpp)
 void advertPopup();

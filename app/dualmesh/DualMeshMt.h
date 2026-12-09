@@ -54,6 +54,9 @@ void     shortName(char out[5]);          // effective
 // Chats
 bool     sendChannel(uint8_t chan, const char* text);
 uint32_t sendDm(uint32_t to, const char* text);
+// v3: our own Position on the primary channel (port 3). Never anybody else's: client-mute.
+// precisionBits 32 = exact, fewer = Meshtastic's coarse grid (e.g. 15 ~ 700 m).
+bool     sendPosition(int32_t latI, int32_t lonI, int32_t altM, uint32_t utc, uint8_t sats, uint8_t precisionBits);
 uint16_t msgCount();
 bool     msgAt(uint16_t i, Msg& out);     // 0 = oldest
 uint16_t unread(uint8_t chan);            // DM_CHAN for all DMs
