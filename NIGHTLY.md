@@ -22,3 +22,10 @@ Flash the **merged bin at 0x0** (erase first): each nightly is a fresh wipe-and-
   (a short TERM BELL, skipped when alerts are SILENT), battery (volts and %), SD card (mount and
   list), WiFi/BT radios present, memory, and the partition the firmware runs from (shows
   whether M5 Launcher started it). **RUN AGAIN** repeats it.
+- **MeshCore first:** in SETUP, **3 MESHCORE** now comes before **4 MESHTASTIC**, and the
+  LISTENING TO setting cycles **MESHCORE > MESHTASTIC > BOTH**. CORE was already first
+  everywhere else: on boot the deck lands on HOME with **[ CORE ]** selected, the HOME buttons,
+  the unread counts (header `[3]`, lock screen, HOME `[MSGS]`), SETUP > ALERTS and the
+  LINK / SIGNAL page all list CORE ahead of TASTIC. Nothing changes for the listening mode you
+  have saved (BOTH out of the box), and Meshtastic stays fully working as the second mesh.
+  Position sharing on TASTIC is still OFF by default.

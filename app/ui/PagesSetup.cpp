@@ -109,9 +109,9 @@ static const char* listenName(uint8_t m) {
   return m == MODE_MESHTASTIC ? "MESHTASTIC" : m == MODE_MESHCORE ? "MESHCORE" : "BOTH";
 }
 static void listenCb(lv_event_t*) {
-  // MESHTASTIC > MESHCORE > BOTH > ...
   Config& c = cfg();
-  c.mode = c.mode == MODE_MESHTASTIC ? MODE_MESHCORE : c.mode == MODE_MESHCORE ? MODE_DUAL : MODE_MESHTASTIC;
+  // MESHCORE > MESHTASTIC > BOTH > ... (v3: MeshCore first)
+  c.mode = c.mode == MODE_MESHCORE ? MODE_MESHTASTIC : c.mode == MODE_MESHTASTIC ? MODE_DUAL : MODE_MESHCORE;
   radioChanged();
   go(P_SETUP);
 }
@@ -140,11 +140,11 @@ void buildSetup(lv_obj_t* b) {
   lv_obj_t* first = row(l, "1 LISTENING TO", listenName(cfg().mode), listenCb, nullptr, true);
   snprintf(r, sizeof r, "%.10s/%s >", Mt::longName(), cfg().short_name[0] ? cfg().short_name : "-");
   row(l, "2 DEVICE NAME", r, [](lv_event_t*) { go(P_SET_NAME); });
-  snprintf(r, sizeof r, "%s >", mtPresetName());
-  row(l, "3 MESHTASTIC", r, [](lv_event_t*) { go(P_SET_MT); });
   const int mp = mcPresetNow();
   snprintf(r, sizeof r, "%s >", mp >= 0 ? kMcNa[mp].name : "CUSTOM");
-  row(l, "4 MESHCORE", r, [](lv_event_t*) { go(P_SET_MC); });
+  row(l, "3 MESHCORE", r, [](lv_event_t*) { go(P_SET_MC); });
+  snprintf(r, sizeof r, "%s >", mtPresetName());
+  row(l, "4 MESHTASTIC", r, [](lv_event_t*) { go(P_SET_MT); });
   snprintf(r, sizeof r, "%u%%%s >", prefs().brightness, prefs().lock_on ? " LOCK" : "");
   row(l, "5 DISPLAY", r, [](lv_event_t*) { go(P_SET_DISPLAY); });
   snprintf(r, sizeof r, "%u%% %u.%02uV >", battPct(), battMv() / 1000, battMv() % 1000 / 10);
@@ -165,7 +165,7 @@ void buildSetup(lv_obj_t* b) {
   }
   row(l, "10 LINK / SIGNAL", ">", [](lv_event_t*) { go(P_LINK); });
   row(l, "11 SELF TEST", ">", [](lv_event_t*) { go(P_SELFTEST); });
-  lv_obj_t* help = label(l, "LISTENING TO cycles MESHTASTIC >\nMESHCORE > BOTH (BOTH = time-sliced\non one radio).", FONT_S, pal().dim);
+  lv_obj_t* help = label(l, "LISTENING TO cycles MESHCORE >\nMESHTASTIC > BOTH (BOTH = time-sliced\non one radio).", FONT_S, pal().dim);
   lv_obj_set_width(help, lv_pct(100));
   lv_obj_t* foot = label(b, "tap: cycle / open    B: home", FONT_S, pal().dim);
   lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, -12);
