@@ -161,6 +161,7 @@ int DualMeshRadioWrapper::recvRaw(uint8_t* bytes, int sz) {
 uint32_t DualMeshRadioWrapper::getEstAirtimeFor(int len_bytes) { return airMs(_mc, (uint16_t)len_bytes); }
 
 bool DualMeshRadioWrapper::startSendRaw(const uint8_t* bytes, int len) {
+    if (_paused) return false;   // spectrum sweep owns the chip
     if (_mode == MODE_MESHTASTIC || len <= 0 || len > 255) return false;   // MeshCore TX is off in Meshtastic-only
     if (s_mcTx.state == TX_PENDING || s_mcTx.state == TX_SENDING) return false;
     memcpy(s_mcTx.buf, bytes, len);
@@ -241,7 +242,54 @@ void DualMeshRadioWrapper::pauseForSpectrum(bool on) {
     }
 }
 
+bool DualMeshRadioWrapper::spectrumBegin(float bwKHz) {
+    pauseForSpectrum(true);
+    if (!_parked) {
+        pauseForSpectrum(false);
+        return false;
+    }
+    radioAcquire();
+    CustomSX1262* r = chip(_radio);
+    r->standby();
+    if (bwKHz < 10.0f) bwKHz = 62.5f;
+    r->setBandwidth(bwKHz);
+    r->setSpreadingFactor(7);
+    r->setCodingRate(5);
+    r->setSyncWord(0x12);
+    r->setCRC(0);
+    const int16_t st = r->startReceive();
+    radioRelease();
+    return st == RADIOLIB_ERR_NONE;
+}
+
+bool DualMeshRadioWrapper::spectrumSample(float freqMHz, int16_t* rssiDbm) {
+    if (!_paused || !rssiDbm) return false;
+    radioAcquire();
+    CustomSX1262* r = chip(_radio);
+    r->standby();
+    int16_t st = r->setFrequency(freqMHz, true);   // hop inside the 902-928 image-cal band
+    if (st == RADIOLIB_ERR_NONE) st = r->startReceive();
+    if (st == RADIOLIB_ERR_NONE) {
+        delayMicroseconds(900);   // PLL + RSSI settle
+        float v = r->getRSSI(false);
+        if (v > -1.0f) v = -1.0f;
+        if (v < -140.0f) v = -140.0f;
+        *rssiDbm = (int16_t)lroundf(v);
+    }
+    radioRelease();
+    return st == RADIOLIB_ERR_NONE;
+}
+
+void DualMeshRadioWrapper::spectrumEnd() {
+    if (!_paused) return;
+    radioAcquire();
+    chip(_radio)->standby();
+    radioRelease();
+    pauseForSpectrum(false);
+}
+
 bool DualMeshRadioWrapper::queueMeshtastic(const uint8_t* f, uint16_t n) {
+    if (_paused) return false;
     if (_mode == MODE_MESHCORE || !n || n > 255) return false;
     if (xSemaphoreTake(s_q, pdMS_TO_TICKS(50)) != pdTRUE) return false;
     const uint8_t nw = (uint8_t)((s_mtTxW + 1) % MTQ);

@@ -2,6 +2,20 @@
 
 Flash the **merged bin at 0x0** (erase first): each nightly is a fresh wipe-and-flash.
 
+- **SPECTRUM** (SETUP > SPECTRUM, hotkey **F**): live SX1262 RSSI sweep of the US915
+  band (902-928 MHz), with narrow windows on the MeshCore and Meshtastic frequencies.
+  Advancing trace, auto-scaled Y axis (minimum 30 dB), optional peak-hold, scrolling
+  waterfall, peak / noise / cursor / mesh-frequency markers. Mesh receive pauses
+  during the sweep and the MeshCore / Meshtastic radio profiles are restored on exit.
+- **MAP** (SETUP > MAP, hotkey **M**): offline tiles from `/maps/{z}/{x}/{y}.png|.rgb|.bmp`
+  on the microSD card, or a north-up coordinate radar when no card or tiles are present.
+  Plots your GPS fix and heard MeshCore / Meshtastic nodes that have coordinates.
+  Select a pin to inspect name, mesh, distance, bearing, SNR/RSSI and last heard.
+  Navigate to a pin or a saved waypoint; compass HUD shows true bearing, distance,
+  GPS course-over-ground when moving (the T-Deck Plus has no magnetometer) and
+  north-up true bearing when stationary. Tile download: `MAPS.md` and
+  `scripts/fetch_map_tiles.py`.
+
 - **GPS / location:** the onboard GPS is on. **SETUP > LOCATION** (hotkey **G**) shows fix status
   (NO DATA / SEARCHING / 2D / 3D FIX), satellites, latitude, longitude, altitude, last fix, GPS
   UTC time and how much NMEA data has come in, live. A steady fix sets the deck's clock (the

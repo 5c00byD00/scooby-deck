@@ -28,6 +28,10 @@ struct Status {
   uint32_t utc;         // GPS time (Unix), 0 if none
   uint32_t uartBytes;   // since boot
   uint32_t fixAgeMs;    // 0xFFFFFFFF = never
+  // Course / speed from successive fixes (T-Deck Plus has no magnetometer).
+  bool     moving;      // speed above ~0.7 m/s
+  uint16_t cogDeg;      // 0..359 true, valid when moving
+  uint16_t speedCms;    // cm/s
 };
 Status   status();
 uint32_t lastShareMs();   // 0 = never

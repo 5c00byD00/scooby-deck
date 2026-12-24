@@ -97,6 +97,9 @@ static const PageDef kPages[P_COUNT] = {
   /* P_SET_GPS     */ { "SETUP  LOCATION",    buildSetGps,     P_SETUP, false },
   /* P_LINK        */ { "LINK / SIGNAL",      buildLink,       P_SETUP, false },
   /* P_SELFTEST    */ { "SETUP  SELF TEST",   buildSelfTest,   P_SETUP, false },
+  /* P_SPECTRUM    */ { "SPECTRUM",           buildSpectrum,   P_SETUP, false },
+  /* P_MAP         */ { "MAP",                buildMap,        P_SETUP, false },
+  /* P_COMPASS     */ { "COMPASS",            buildCompass,    P_MAP,   false },
 };
 
 lv_group_t* group() { return s_group; }
@@ -561,6 +564,8 @@ bool handleKey(uint32_t key) {
     if (key == 'b' || key == 0x08 || key == 0x1B) { popupClose(); return true; }
     return false;
   }
+  if (s_page == P_SPECTRUM && spectrumKey(key)) return true;
+  if ((s_page == P_MAP || s_page == P_COMPASS) && mapKey(key)) return true;
   switch (key) {
     case 'c': go(P_CORE); return true;
     case 't': go(P_TASTIC); return true;
@@ -568,6 +573,8 @@ bool handleKey(uint32_t key) {
     case 'h': go(P_HOME); return true;
     case 'l': go(P_LINK); return true;      // v3: LINK / SIGNAL from anywhere (not while typing)
     case 'g': go(P_SET_GPS); return true;   // v3: LOCATION
+    case 'f': go(P_SPECTRUM); return true;  // RF spectrum
+    case 'm': go(P_MAP); return true;       // offline map
     case 'b': case 0x08: case 0x1B: back(); return true;
     case ' ':
       // Space: a 1 s "LOCKING" countdown, then screen + keyboard light off and the lock screen.
@@ -600,6 +607,13 @@ void begin() {
   go(P_BOOT);
 }
 
+bool handleBall(int16_t dx, int16_t dy, bool click) {
+  if (locked() || popupOpen()) return false;
+  if (s_page == P_SPECTRUM) return spectrumBall(dx, dy, click);
+  if (s_page == P_MAP || s_page == P_COMPASS) return mapBall(dx, dy, click);
+  return false;
+}
+
 void tick(uint32_t now) {
   if (s_spaceAt && now - s_spaceAt >= 1000) {
     spaceCancel();
@@ -617,6 +631,8 @@ void tick(uint32_t now) {
       if (s_popup) { lv_obj_delete(s_popup); s_popup = nullptr; }
       if (s_page == P_CHARGING && p != P_CHARGING) halChargingMode(false);   // brightness + sleep back
       if (p == P_CHARGING && s_page != P_CHARGING) halChargingMode(true);
+      if (s_page == P_SPECTRUM && p != P_SPECTRUM) spectrumLeave();
+      if ((s_page == P_MAP || s_page == P_COMPASS) && p != P_MAP && p != P_COMPASS) mapLeave();
       s_page = p;
       lv_obj_t* b = frame(p == P_HOME ? "SCOOBY DECK" : kPages[p].title,
                           p != P_HOME && p != P_BOOT && p != P_NAMES_FIRST);
@@ -647,6 +663,13 @@ void tick(uint32_t now) {
     if (s_page == P_LINK) refreshLink(now);
     else if (s_page == P_SET_GPS) refreshGps(now);
     else refreshSelfTest(now);
+  }
+  static uint32_t s_fastAt = 0;
+  if ((s_page == P_SPECTRUM || s_page == P_MAP || s_page == P_COMPASS) && !locked() && !popupOpen() &&
+      now - s_fastAt >= 40) {
+    s_fastAt = now;
+    if (s_page == P_SPECTRUM) refreshSpectrum(now);
+    else refreshMap(now);
   }
   if (now - s_lastRefresh >= 1000) {
     s_lastRefresh = now;

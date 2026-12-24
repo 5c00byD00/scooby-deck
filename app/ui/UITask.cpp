@@ -131,6 +131,7 @@ void readTrackball(lv_indev_t*, lv_indev_data_t* d) {
     return;
   }
   if (longPressed) { sd::back(); return; }
+  if (sd::handleBall(dx, dy, clicked)) return;
   // First roll or click while nothing is highlighted (after touch, or a fresh page): light up
   // the current focus instead of moving off it / pressing something the user can't see.
   sd::setKeyNav(true);

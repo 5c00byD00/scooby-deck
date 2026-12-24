@@ -43,6 +43,13 @@ CREDITS / THIRD-PARTY CODE
 5. Meshtastic protocol (https://meshtastic.org), GPL-3.0. The on-air format is
    implemented from scratch in app/dualmesh (no Meshtastic firmware code).
 
+5b. Spectrum analyzer UX modelled after WadaMesh's Spectrum app (live RSSI
+    sweep, advancing trace, auto-scale, waterfall). The v3 implementation in
+    app/ui/Spectrum.cpp and PagesSpectrum.cpp is original Scooby Deck code.
+
+5c. Map tiles are standard OSM slippy-map files on the SD card. OpenStreetMap
+    data is (c) OpenStreetMap contributors, ODbL.
+
 6. LVGL 9.3 (MIT), incl. its UNSCII 8 font; app/fonts/ holds unscii-16 (8x16, and the same
    at 2x for digits) converted with lv_font_conv from https://github.com/viznut/unscii
    (unscii by Viznut, public domain);
