@@ -9,7 +9,8 @@ Our own firmware for the **LilyGO T-Deck Plus** that listens to **MeshCore** and
   (`DualMeshRadioWrapper`), the SPIFFS settings store and the terminal UI;
 - **Faro's T-Deck drivers** (Apache-2.0): display, keyboard, trackball, touch, backlight, battery.
 
-No WadaMesh UI, no phone BLE link, no Wi-Fi, no audio, no maps, no GPS (for now).
+No WadaMesh UI, no phone BLE link, no Wi-Fi. GPS, maps, and the RF spectrum
+page are on this branch.
 
 ## Where v3 fits
 
@@ -51,12 +52,17 @@ image: each nightly is meant as a fresh wipe-and-flash (erase, then write at 0x0
 | `app/dualmesh` | Meshtastic stack, dual-mesh radio, settings store |
 | `app/ui` | terminal UI (LVGL 9.3, unscii fonts, green on black) |
 | `app/fonts` | unscii-16 (8x16) and its 2x digits, made with lv_font_conv |
+| `scripts/fetch_map_tiles.py` | download OSM tiles into the SD `/maps/{z}/{x}/{y}` layout |
+| `MAPS.md` | SD tile layout, map / compass / spectrum keys |
 
 ## Keys
 
 Not typing: **C** = CORE, **T** = TASTIC, **P** = SETUP, **H** = HOME, **B** / Backspace = back,
-**Space** = sleep + lock. Trackball: roll to move, click to select, hold = back.
-Lock screen: hold the trackball 3 s. Charging screen (SETUP > BATTERY): click the trackball to leave.
+**L** = LINK, **G** = LOCATION, **F** = SPECTRUM, **M** = MAP, **Space** = sleep + lock.
+Trackball: roll to move, click to select, hold = back. On MAP and SPECTRUM the
+trackball pans / moves the cursor. Lock screen: hold the trackball 3 s.
+Charging screen (SETUP > BATTERY): click the trackball to leave.
+Map tiles and keys: see `MAPS.md`.
 
 ## Licence
 

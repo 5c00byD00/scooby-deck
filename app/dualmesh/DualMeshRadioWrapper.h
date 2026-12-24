@@ -84,6 +84,12 @@ public:
     // The spectrum analyser drives the chip itself: park the task first.
     void     pauseForSpectrum(bool on);
     bool     paused() const { return _paused; }
+    // Sweep helpers (UI thread). spectrumBegin parks DualMesh and puts the SX1262
+    // in RX; spectrumSample retunes and returns instantaneous RSSI in dBm.
+    // spectrumEnd restores the MeshCore / Meshtastic profiles.
+    bool     spectrumBegin(float bwKHz);
+    bool     spectrumSample(float freqMHz, int16_t* rssiDbm);
+    void     spectrumEnd();
     // A ready Meshtastic frame; false when the queue is full or Meshtastic is off.
     bool     queueMeshtastic(const uint8_t* f, uint16_t n);
     // The next Meshtastic frame heard, false when none.

@@ -78,6 +78,7 @@ enum Page : uint8_t {
   P_SETUP, P_SET_NAME, P_SET_MT, P_SET_MC, P_SET_DISPLAY,
   P_SET_BATTERY, P_CHARGING, P_SET_TIME, P_SET_ALERTS,
   P_SET_GPS, P_LINK, P_SELFTEST,
+  P_SPECTRUM, P_MAP, P_COMPASS,
   P_COUNT
 };
 struct Ctx {
@@ -95,6 +96,7 @@ Page        page();
 lv_group_t* group();
 bool        typing();                  // a text field has the focus
 bool        handleKey(uint32_t key);   // hotkeys when not typing; true = eaten
+bool        handleBall(int16_t dx, int16_t dy, bool click);  // map / spectrum consume 2-axis ball
 void        toast(const char* text, uint32_t ms = 1600, bool top = false);   // top: under the header
 void        noteActivity();
 bool        keyNav();                  // last input was the trackball (highlight on)
@@ -145,6 +147,15 @@ void buildSetAlerts(lv_obj_t* b);
 void buildSetGps(lv_obj_t* b);    void refreshGps(uint32_t now);
 void buildLink(lv_obj_t* b);      void refreshLink(uint32_t now);
 void buildSelfTest(lv_obj_t* b);  void refreshSelfTest(uint32_t now);
+void buildSpectrum(lv_obj_t* b);  void refreshSpectrum(uint32_t now);
+void spectrumLeave();
+bool spectrumKey(uint32_t key);
+bool spectrumBall(int16_t dx, int16_t dy, bool click);
+void buildMap(lv_obj_t* b);       void refreshMap(uint32_t now);
+void buildCompass(lv_obj_t* b);
+void mapLeave();
+bool mapKey(uint32_t key);
+bool mapBall(int16_t dx, int16_t dy, bool click);
 
 // MeshCore advert: popup asking FLOOD or LOCAL (zero hop), then sends it (PagesMesh.cpp)
 void advertPopup();

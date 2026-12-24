@@ -165,6 +165,8 @@ void buildSetup(lv_obj_t* b) {
   }
   row(l, "10 LINK / SIGNAL", ">", [](lv_event_t*) { go(P_LINK); });
   row(l, "11 SELF TEST", ">", [](lv_event_t*) { go(P_SELFTEST); });
+  row(l, "12 SPECTRUM", ">", [](lv_event_t*) { go(P_SPECTRUM); });
+  row(l, "13 MAP", ">", [](lv_event_t*) { go(P_MAP); });
   lv_obj_t* help = label(l, "LISTENING TO cycles MESHCORE >\nMESHTASTIC > BOTH (BOTH = time-sliced\non one radio).", FONT_S, pal().dim);
   lv_obj_set_width(help, lv_pct(100));
   lv_obj_t* foot = label(b, "tap: cycle / open    B: home", FONT_S, pal().dim);
