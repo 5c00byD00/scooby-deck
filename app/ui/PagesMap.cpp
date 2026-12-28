@@ -9,6 +9,7 @@
 #include <MyMesh.h>
 #include "Ui.h"
 #include "Map.h"
+#include "MapDl.h"
 #include "Gps.h"
 #include "Gfx.h"
 
@@ -272,6 +273,7 @@ bool mapKey(uint32_t key) {
   if (key == '-' || key == '_') { maps::zoomBy(-1); return true; }
   if (key == 'r') { maps::recenter(); return true; }
   if (key == 'n') { go(P_COMPASS); return true; }
+  if (key == 'd' && !s_compass) { go(P_MAP_DL); return true; }
   if (key == 'w') { maps::dropWaypointHere(); return true; }
   if (key == 'g') { maps::navToSelected(); return true; }
   if (key == 'x') { maps::navClear(); toast("Nav cleared"); return true; }
@@ -396,7 +398,7 @@ void buildMap(lv_obj_t* b) {
   s_hud = label(b, "", FONT_S);
   lv_obj_set_pos(s_hud, 2, kMapH + 1);
   lv_obj_set_width(s_hud, 316);
-  lv_obj_t* hint = label(b, "+/- zoom  R me  N compass  G nav  W wpt", FONT_S, pal().dim);
+  lv_obj_t* hint = label(b, "+/- zm R me N cmp G nav W wpt D dl", FONT_S, pal().dim);
   lv_obj_set_pos(hint, 2, 204);
   s_built = true;
   refreshMap(millis());
@@ -410,6 +412,176 @@ void buildCompass(lv_obj_t* b) {
   lv_obj_set_pos(s_hud, 2, 198);
   s_built = true;
   refreshMap(millis());
+}
+
+// ============================================================== MAP WI-FI DL (P_MAP_DL)
+static bool      s_dlBuilt = false;
+static lv_obj_t* s_dlSsid = nullptr;
+static lv_obj_t* s_dlPass = nullptr;
+static lv_obj_t* s_dlCenterRow = nullptr;
+static lv_obj_t* s_dlRadRow = nullptr;
+static lv_obj_t* s_dlZoomRow = nullptr;
+static lv_obj_t* s_dlEst = nullptr;
+static lv_obj_t* s_dlBtn = nullptr;
+static lv_obj_t* s_dlProg1 = nullptr;
+static lv_obj_t* s_dlProg2 = nullptr;
+
+static void dlUpdateSummary() {
+  if (!s_dlBuilt) return;
+  const mapdl::Config& c = mapdl::config();
+  int32_t lat = 0, lon = 0;
+  bool useGps = false;
+  const bool ok = mapdl::resolveCenter(&lat, &lon, &useGps);
+
+  char buf[40];
+  if (ok) {
+    snprintf(buf, sizeof buf, "%s %.2f,%.2f", useGps ? "GPS" : "MAP", lat / 1e6, lon / 1e6);
+  } else {
+    snprintf(buf, sizeof buf, "%s (no fix)", c.centerMode == 0 ? "GPS" : "MAP");
+  }
+  rowSet(s_dlCenterRow, buf);
+
+  snprintf(buf, sizeof buf, "%u km", (unsigned)mapdl::radiusKm(c.radiusIdx));
+  rowSet(s_dlRadRow, buf);
+  rowSet(s_dlZoomRow, mapdl::zoomLabel(c.zoomIdx));
+
+  const int est = ok ? mapdl::estimateTiles(lat, lon, c.radiusIdx, c.zoomIdx) : 0;
+  char estTxt[48];
+  if (!ok) {
+    snprintf(estTxt, sizeof estTxt, "Est: no center (wait GPS or pan map)");
+    lv_obj_set_style_text_color(s_dlEst, lv_color_hex(pal().warn), 0);
+  } else if (est > mapdl::MAX_TILES) {
+    snprintf(estTxt, sizeof estTxt, "Est: %d tiles (OVER %u CAP!)", est, (unsigned)mapdl::MAX_TILES);
+    lv_obj_set_style_text_color(s_dlEst, lv_color_hex(pal().err), 0);
+  } else {
+    snprintf(estTxt, sizeof estTxt, "Est: %d tiles (max %u)", est, (unsigned)mapdl::MAX_TILES);
+    lv_obj_set_style_text_color(s_dlEst, lv_color_hex(pal().dim), 0);
+  }
+  lv_label_set_text(s_dlEst, estTxt);
+}
+
+static void dlCenterCb(lv_event_t*) {
+  if (mapdl::active()) return;
+  mapdl::Config& c = mapdl::config();
+  c.centerMode = c.centerMode == 0 ? 1 : 0;
+  dlUpdateSummary();
+}
+
+static void dlRadCb(lv_event_t*) {
+  if (mapdl::active()) return;
+  mapdl::Config& c = mapdl::config();
+  c.radiusIdx = (uint8_t)((c.radiusIdx + 1) % mapdl::RADIUS_COUNT);
+  dlUpdateSummary();
+}
+
+static void dlZoomCb(lv_event_t*) {
+  if (mapdl::active()) return;
+  mapdl::Config& c = mapdl::config();
+  c.zoomIdx = (uint8_t)((c.zoomIdx + 1) % mapdl::ZOOM_COUNT);
+  dlUpdateSummary();
+}
+
+static void dlActionCb(lv_event_t*) {
+  if (mapdl::active()) {
+    mapdl::cancel();
+    refreshMapDl(millis());
+    return;
+  }
+  const char* ssid = s_dlSsid ? lv_textarea_get_text(s_dlSsid) : "";
+  const char* pass = s_dlPass ? lv_textarea_get_text(s_dlPass) : "";
+  if (!mapdl::start(ssid, pass)) {
+    const mapdl::Progress p = mapdl::progress();
+    toast(p.status[0] ? p.status : "Cannot start download", 2000);
+  }
+  refreshMapDl(millis());
+}
+
+static void dlForgetCb(lv_event_t*) {
+  if (mapdl::active()) {
+    toast("Cancel download first");
+    return;
+  }
+  mapdl::forgetCreds();
+  if (s_dlSsid) lv_textarea_set_text(s_dlSsid, "");
+  if (s_dlPass) lv_textarea_set_text(s_dlPass, "");
+  toast("Wi-Fi credentials forgotten");
+}
+
+void refreshMapDl(uint32_t) {
+  mapdl::tick();
+  if (!s_dlBuilt) return;
+  const bool running = mapdl::active();
+  if (running) noteActivity();
+
+  if (s_dlBtn && lv_obj_get_child_count(s_dlBtn) > 0) {
+    lv_label_set_text(lv_obj_get_child(s_dlBtn, 0), running ? "[ CANCEL ]" : "[ DOWNLOAD ]");
+  }
+
+  const mapdl::Progress p = mapdl::progress();
+  char l1[48];
+  if (p.state == mapdl::ST_IDLE) {
+    snprintf(l1, sizeof l1, "Idle (radio pauses during DL)");
+  } else {
+    snprintf(l1, sizeof l1, "%u/%u  skip %u  fail %u",
+             (unsigned)p.done, (unsigned)p.total, (unsigned)p.skipped, (unsigned)p.failed);
+  }
+  lv_label_set_text(s_dlProg1, l1);
+  lv_label_set_text(s_dlProg2, p.status);
+
+  uint32_t col = pal().dim;
+  if (p.state == mapdl::ST_DONE) col = p.tlsInsecure ? pal().warn : pal().ok;
+  else if (p.state == mapdl::ST_ERROR) col = pal().err;
+  else if (p.state == mapdl::ST_CANCELLED) col = pal().warn;
+  else if (running) col = pal().ink;
+  lv_obj_set_style_text_color(s_dlProg2, lv_color_hex(col), 0);
+}
+
+void mapDlLeave() {
+  if (mapdl::active()) {
+    mapdl::cancel();
+    mapdl::waitStop(2000);
+  }
+  mapdl::tick();
+  s_dlBuilt = false;
+  s_dlSsid = s_dlPass = nullptr;
+  s_dlCenterRow = s_dlRadRow = s_dlZoomRow = nullptr;
+  s_dlEst = s_dlBtn = s_dlProg1 = s_dlProg2 = nullptr;
+}
+
+void buildMapDl(lv_obj_t* b) {
+  s_dlBuilt = false;
+  mapEnter();
+  mapdl::loadConfig();
+  const mapdl::Config& c = mapdl::config();
+
+  lv_obj_t* lSsid = label(b, "SSID");
+  lv_obj_set_pos(lSsid, 4, 8);
+  s_dlSsid = textField(b, 56, 4, 258, c.ssid, 32);
+
+  lv_obj_t* lPass = label(b, "PASS");
+  lv_obj_set_pos(lPass, 4, 36);
+  s_dlPass = textField(b, 56, 32, 258, c.pass, 64);
+  lv_textarea_set_password_mode(s_dlPass, true);
+
+  lv_obj_t* lst = list(b, 0, 60, 320, 64);
+  s_dlCenterRow = row(lst, "CENTER", "", dlCenterCb);
+  s_dlRadRow    = row(lst, "RADIUS", "", dlRadCb);
+  s_dlZoomRow   = row(lst, "ZOOM",   "", dlZoomCb);
+
+  s_dlEst = label(b, "", FONT_S, pal().dim);
+  lv_obj_set_pos(s_dlEst, 4, 130);
+
+  s_dlBtn = button(b, mapdl::active() ? "[ CANCEL ]" : "[ DOWNLOAD ]", 4, 148, 190, 26, dlActionCb);
+  button(b, "[ FORGET ]", 200, 148, 116, 26, dlForgetCb);
+
+  s_dlProg1 = label(b, "", FONT_S, pal().dim);
+  lv_obj_set_pos(s_dlProg1, 4, 180);
+  s_dlProg2 = label(b, "", FONT_S, pal().dim);
+  lv_obj_set_pos(s_dlProg2, 4, 196);
+
+  s_dlBuilt = true;
+  dlUpdateSummary();
+  refreshMapDl(millis());
 }
 
 }  // namespace sd

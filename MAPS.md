@@ -18,7 +18,16 @@ at zoom 14: `/maps/14/4823/6160.png`.
 
 The firmware tries `.rgb`, then `.bmp`, then `.png` for each tile.
 
-## Download tiles
+## Download tiles on the deck (Wi-Fi)
+
+From the **MAP** screen, press **D** to open **MAP  WI-FI DL**:
+
+1. Enter your Wi-Fi **SSID** and **PASS** (masked; saved on internal SPIFFS only, never on the SD card; use **[ FORGET ]** to wipe saved credentials).
+2. Pick **CENTER** (**GPS** fix or current **MAP** center), **RADIUS** (1 / 2 / 4 / 8 km), and **ZOOM** range (12-14, 13-15, or 14-16). A live tile count estimate is shown (capped at 500 tiles per run per OSM tile usage policy).
+3. Press **[ DOWNLOAD ]**. Mesh receive pauses while downloading so the shared SPI bus stays clean, Wi-Fi connects on demand, NTP syncs the clock if needed for HTTPS certificate verification (ISRG Root X1), and tiles are written atomically to `/maps/{z}/{x}/{y}.png` (skipping tiles already on SD).
+4. When finished, cancelled, or when leaving the page, Wi-Fi shuts completely off, the tile cache refreshes immediately, and mesh receive resumes.
+
+## Download tiles (from a computer)
 
 From the repo root, with network access:
 
@@ -54,6 +63,7 @@ SETUP > MAP, or hotkey **M** (when not typing).
 | `N` | Orienteering compass |
 | `K` | Breadcrumb trail on/off |
 | `X` | Clear navigation |
+| `D` | Download tiles over Wi-Fi |
 | `B` / hold ball | Back |
 
 Pins: **ME** (your GPS), **CORE** MeshCore contacts that advertised a location,

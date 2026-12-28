@@ -21,6 +21,7 @@ bool ready();                                            // SPIFFS mounted (moun
 bool put(const char* name, const void* data, size_t len);  // atomic; false if not stored
 long length(const char* name);                           // payload bytes of a valid blob, -1 if none
 long get(const char* name, void* buf, size_t cap);       // bytes read, -1 if none / bad / too big
+bool remove(const char* name);                           // delete .bin and .tmp if present
 
 }
 }

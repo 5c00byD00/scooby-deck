@@ -61,6 +61,7 @@ const char* tileStatus();
 
 bool loadTile(int z, int x, int y, uint16_t* rgb565_256);  // true if a tile was decoded
 uint16_t* tilePixels(int z, int x, int y);                 // cached, nullptr if missing
+void      clearTileCache();                                // drop cached tiles/misses and refresh SD status
 
 void dropWaypointHere();          // at map cursor / centre
 bool addWaypoint(const char* name, int32_t latE6, int32_t lonE6);

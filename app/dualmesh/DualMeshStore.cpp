@@ -114,6 +114,17 @@ bool put(const char* name, const void* data, size_t len) {
     return true;
 }
 
+bool remove(const char* name) {
+    if (!ready() || !name || !name[0]) return false;
+    char p[40], t[40];
+    path(p, sizeof p, name, "bin");
+    path(t, sizeof t, name, "tmp");
+    bool ok = true;
+    if (SPIFFS.exists(p)) ok = SPIFFS.remove(p) && ok;
+    if (SPIFFS.exists(t)) ok = SPIFFS.remove(t) && ok;
+    return ok;
+}
+
 }
 }
 #endif  // SCOOBY_DECK

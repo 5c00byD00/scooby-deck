@@ -78,7 +78,7 @@ enum Page : uint8_t {
   P_SETUP, P_SET_NAME, P_SET_MT, P_SET_MC, P_SET_DISPLAY,
   P_SET_BATTERY, P_CHARGING, P_SET_TIME, P_SET_ALERTS,
   P_SET_GPS, P_LINK, P_SELFTEST,
-  P_SPECTRUM, P_MAP, P_COMPASS,
+  P_SPECTRUM, P_MAP, P_COMPASS, P_MAP_DL,
   P_COUNT
 };
 struct Ctx {
@@ -153,6 +153,8 @@ bool spectrumKey(uint32_t key);
 bool spectrumBall(int16_t dx, int16_t dy, bool click);
 void buildMap(lv_obj_t* b);       void refreshMap(uint32_t now);
 void buildCompass(lv_obj_t* b);
+void buildMapDl(lv_obj_t* b);     void refreshMapDl(uint32_t now);
+void mapDlLeave();
 void mapLeave();
 bool mapKey(uint32_t key);
 bool mapBall(int16_t dx, int16_t dy, bool click);

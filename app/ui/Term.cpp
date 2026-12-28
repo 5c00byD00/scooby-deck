@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "Ui.h"
+#include "MapDl.h"
 #include "DualMeshStore.h"
 #include "ScoobyVersion.h"
 #include "Clock.h"
@@ -100,6 +101,7 @@ static const PageDef kPages[P_COUNT] = {
   /* P_SPECTRUM    */ { "SPECTRUM",           buildSpectrum,   P_SETUP, false },
   /* P_MAP         */ { "MAP",                buildMap,        P_SETUP, false },
   /* P_COMPASS     */ { "COMPASS",            buildCompass,    P_MAP,   false },
+  /* P_MAP_DL      */ { "MAP  WI-FI DL",      buildMapDl,      P_MAP,   false },
 };
 
 lv_group_t* group() { return s_group; }
@@ -633,6 +635,7 @@ void tick(uint32_t now) {
       if (p == P_CHARGING && s_page != P_CHARGING) halChargingMode(true);
       if (s_page == P_SPECTRUM && p != P_SPECTRUM) spectrumLeave();
       if ((s_page == P_MAP || s_page == P_COMPASS) && p != P_MAP && p != P_COMPASS) mapLeave();
+      if (s_page == P_MAP_DL && p != P_MAP_DL) mapDlLeave();
       s_page = p;
       lv_obj_t* b = frame(p == P_HOME ? "SCOOBY DECK" : kPages[p].title,
                           p != P_HOME && p != P_BOOT && p != P_NAMES_FIRST);
@@ -657,11 +660,13 @@ void tick(uint32_t now) {
   }
   // live pages: 4 updates a second
   static uint32_t s_liveAt = 0;
-  if ((s_page == P_LINK || s_page == P_SET_GPS || s_page == P_SELFTEST) && !locked() && !popupOpen() &&
-      now - s_liveAt >= 250) {
+  mapdl::tick();
+  if ((s_page == P_LINK || s_page == P_SET_GPS || s_page == P_SELFTEST || s_page == P_MAP_DL) &&
+      !locked() && !popupOpen() && now - s_liveAt >= 250) {
     s_liveAt = now;
     if (s_page == P_LINK) refreshLink(now);
     else if (s_page == P_SET_GPS) refreshGps(now);
+    else if (s_page == P_MAP_DL) refreshMapDl(now);
     else refreshSelfTest(now);
   }
   static uint32_t s_fastAt = 0;

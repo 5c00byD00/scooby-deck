@@ -304,6 +304,23 @@ static uint16_t* cacheGet(int z, int x, int y) {
 // used by the page renderer
 uint16_t* tilePixels(int z, int x, int y) { return cacheGet(z, x, y); }
 
+void clearTileCache() {
+  for (int i = 0; i < CACHE; i++) {
+    s_cache[i].ok = false;
+    s_cache[i].z = 0;
+    s_cache[i].x = 0;
+    s_cache[i].y = 0;
+    s_cache[i].used = 0;
+  }
+  s_cacheTick = 1;
+  s_tiles = false;
+  if (sdBegin()) {
+    snprintf(s_tileSt, sizeof s_tileSt, SD.exists("/maps") ? "SD /maps" : "no /maps");
+  } else {
+    snprintf(s_tileSt, sizeof s_tileSt, "no SD");
+  }
+}
+
 // ---------------------------------------------------------------- pins / waypoints
 static void addPin(PinKind k, int32_t lat, int32_t lon, const char* name, int16_t rssi, int8_t snr4, uint32_t last, uint32_t id) {
   if (s_nPins >= MAX_PINS) return;

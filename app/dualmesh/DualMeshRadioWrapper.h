@@ -84,6 +84,7 @@ public:
     // The spectrum analyser drives the chip itself: park the task first.
     void     pauseForSpectrum(bool on);
     bool     paused() const { return _paused; }
+    bool     parked() const { return _parked; }
     // Sweep helpers (UI thread). spectrumBegin parks DualMesh and puts the SX1262
     // in RX; spectrumSample retunes and returns instantaneous RSSI in dBm.
     // spectrumEnd restores the MeshCore / Meshtastic profiles.
