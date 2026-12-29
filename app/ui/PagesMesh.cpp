@@ -92,7 +92,7 @@ static void draftCb(lv_event_t* e) {
 static lv_obj_t* chatInput(lv_obj_t* b, lv_event_cb_t sendCb, size_t maxLen) {
   if (s_draftPage != page()) { s_draft[0] = 0; s_draftPage = page(); }
   lv_obj_t* ta = textField(b, 0, 192, 320, s_draft, maxLen);
-  lv_textarea_set_placeholder_text(ta, "type, ENTER = send");
+  lv_textarea_set_placeholder_text(ta, "ENTER = send, Alt+C = symbols");
   lv_obj_add_event_cb(ta, draftCb, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(ta, sendCb, LV_EVENT_READY, nullptr);
   lv_group_focus_obj(ta);
@@ -381,7 +381,7 @@ static void mcAddCb(lv_event_t*) {
   lv_obj_t* k = label(p, "KEY  hex / base64 (blank for #name)", FONT_S, pal().dim);
   lv_obj_set_pos(k, 0, 66);
   s_fKey = textField(p, 0, 78, 288, "", 64);
-  lv_obj_t* h = label(p, "ENTER moves on; [ SAVE ] adds it", FONT_S, pal().dim);
+  lv_obj_t* h = label(p, "ENTER moves on; [ SAVE ] adds it\nAlt+C = symbols (= | \\ ~ ^ _ { } [ ] < >)", FONT_S, pal().dim);
   lv_obj_set_pos(h, 0, 108);
   popupButton(p, 0, 2, "[ SAVE ]", mcAddSaveCb);
   popupButton(p, 1, 2, "[ CANCEL ]", popCloseCb);
@@ -622,6 +622,8 @@ static void mtAddCb(lv_event_t*) {
   lv_obj_t* k = label(p, "PSK base64/hex (blank = AQ==)", FONT_S, pal().dim);
   lv_obj_set_pos(k, 0, 66);
   s_fKey = textField(p, 0, 78, 288, "", 64);
+  lv_obj_t* h = label(p, "Alt+C = symbols (= | \\ ~ ^ _ { } [ ] < >)", FONT_S, pal().dim);
+  lv_obj_set_pos(h, 0, 108);
   popupButton(p, 0, 2, "[ SAVE ]", mtAddSaveCb);
   popupButton(p, 1, 2, "[ CANCEL ]", popCloseCb);
   lv_group_focus_obj(s_fName);

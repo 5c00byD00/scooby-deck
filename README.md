@@ -62,6 +62,13 @@ Not typing: **C** = CORE, **T** = TASTIC, **P** = SETUP, **H** = HOME, **B** / B
 Trackball: roll to move, click to select, hold = back. On MAP and SPECTRUM the
 trackball pans / moves the cursor. Lock screen: hold the trackball 3 s.
 Charging screen (SETUP > BATTERY): click the trackball to leave.
+Typing: the T-Deck keyboard has no keys for `=` `|` `\` `~` `^` `_` `{` `}` `[` `]` `<` `>`.
+While a text field has the focus (chat, channel name / key, Wi-Fi SSID / password, ...),
+press **Alt+C** to open the SYMBOLS picker. Roll the trackball to the symbol (or move with
+**H**/**A** left, **L**/**D** right, **K**/**W** up, **J**/**S** down), then click the trackball
+or press **ENTER** to insert it; tapping a symbol also inserts it. **Backspace**, **B** or
+Alt+C again closes the picker without inserting. Alt+C does nothing when not typing, so
+MAP keys such as `+` / `=` (zoom) are unchanged.
 Map tiles and keys: see `MAPS.md`.
 
 ## Licence

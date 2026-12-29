@@ -127,6 +127,8 @@ void      popupClose();
 lv_obj_t* popup(const char* title, int h);                      // modal card on the top layer
 lv_obj_t* popupButton(lv_obj_t* card, int slot, int slots, const char* text, lv_event_cb_t cb, void* ud = nullptr);
 bool      popupOpen();
+bool      symPickerOpen();                                     // #2: Alt+C symbol picker
+void      symPickerClose();
 void      confirm(const char* question, const char* yes, void (*onYes)(void*), void* ud = nullptr);
 void      ageText(uint32_t secs, char* out, size_t cap);
 

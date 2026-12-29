@@ -562,6 +562,8 @@ void buildMapDl(lv_obj_t* b) {
   lv_obj_set_pos(lPass, 4, 36);
   s_dlPass = textField(b, 56, 32, 258, c.pass, 64);
   lv_textarea_set_password_mode(s_dlPass, true);
+  lv_textarea_set_placeholder_text(s_dlSsid, "Alt+C = symbols");
+  lv_textarea_set_placeholder_text(s_dlPass, "Alt+C = symbols");
 
   lv_obj_t* lst = list(b, 0, 60, 320, 64);
   s_dlCenterRow = row(lst, "CENTER", "", dlCenterCb);

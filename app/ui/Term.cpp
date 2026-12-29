@@ -497,6 +497,7 @@ static void lockNewUpdate() {
 }
 void lockEngage() {
   if (s_lock) return;
+  symPickerClose();
   if (s_popup) { lv_obj_delete(s_popup); s_popup = nullptr; }
   s_lock = lv_obj_create(lv_layer_top());
   baseStyle(s_lock);
@@ -544,6 +545,98 @@ void lockHold(uint32_t held) {
   lv_label_set_text(s_lockHint, b);
 }
 
+// ============================================================== symbol picker (#2)
+// The T-Deck keyboard has no key for  =  |  \  ~  ^  {  }  [  ]  <  >  (and a few others),
+// so base64 channel keys ending in "==" or Wi-Fi passwords with those symbols can't be typed.
+// While a text field has the focus, Alt+C (the keyboard controller sends 0x0C for it) opens
+// this picker: roll the trackball or use the arrow-less keys below to move, click / ENTER to
+// insert, tap a symbol, BACKSPACE / B cancels. It is its own overlay, not a popup(): popups
+// rebuild the page when they close, which would throw away what was typed in the field.
+static const char kSyms[] = "=|\\~^_{}[]<>";
+static const int kSymN = 12, kSymCols = 4;
+static lv_obj_t* s_sym = nullptr;
+static lv_obj_t* s_symBtn[kSymN];
+static lv_obj_t* s_symTa = nullptr;
+static int s_symSel = 0;
+
+bool symPickerOpen() { return s_sym != nullptr; }
+void symPickerClose() {
+  if (!s_sym) return;
+  lv_obj_delete_async(s_sym);
+  s_sym = nullptr;
+  s_symTa = nullptr;
+}
+static void symPaint() {
+  for (int i = 0; i < kSymN; i++) {
+    if (i == s_symSel) lv_obj_add_state(s_symBtn[i], LV_STATE_FOCUS_KEY);
+    else lv_obj_remove_state(s_symBtn[i], LV_STATE_FOCUS_KEY);
+  }
+}
+static void symInsert(int i) {
+  lv_obj_t* ta = s_symTa;
+  symPickerClose();
+  if (ta && lv_obj_is_valid(ta) && i >= 0 && i < kSymN) lv_textarea_add_char(ta, (uint32_t)(uint8_t)kSyms[i]);
+}
+static void symTapCb(lv_event_t* e) { symInsert((int)(intptr_t)lv_event_get_user_data(e)); }
+static void symOpen() {
+  lv_obj_t* ta = lv_group_get_focused(s_group);
+  if (!ta || !lv_obj_check_type(ta, &lv_textarea_class)) return;
+  symPickerClose();
+  s_symTa = ta;
+  s_symSel = 0;   // start on '='
+  s_sym = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(s_sym);
+  lv_obj_set_size(s_sym, 320, 240);
+  lv_obj_set_style_bg_color(s_sym, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(s_sym, LV_OPA_70, 0);
+  lv_obj_add_flag(s_sym, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(s_sym, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t* card = lv_obj_create(s_sym);
+  baseStyle(card);
+  lv_obj_set_size(card, 300, 176);
+  lv_obj_center(card);
+  lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(card, 2, 0);
+  lv_obj_set_style_pad_all(card, 4, 0);
+  lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t* t = label(card, "> SYMBOLS");
+  lv_obj_set_pos(t, 0, 0);
+  const int bw = 66, bh = 32, gap = 6;
+  const int x0 = (288 - (kSymCols * bw + (kSymCols - 1) * gap)) / 2;
+  for (int i = 0; i < kSymN; i++) {
+    char txt[2] = { kSyms[i], 0 };
+    lv_obj_t* b = lv_button_create(card);
+    baseStyle(b);
+    lv_obj_set_pos(b, x0 + (i % kSymCols) * (bw + gap), 24 + (i / kSymCols) * (bh + 4));
+    lv_obj_set_size(b, bw, bh);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    styleFocus(b);
+    lv_obj_t* l = lv_label_create(b);
+    lv_label_set_text(l, txt);
+    lv_obj_center(l);
+    lv_obj_add_event_cb(b, symTapCb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    s_symBtn[i] = b;   // not added to the group: the text field keeps the focus
+  }
+  lv_obj_t* h = label(card, "roll + click / ENTER inserts\nBACKSPACE cancels", FONT_S, pal().dim);
+  lv_obj_set_pos(h, 0, 132);
+  symPaint();
+}
+// Keys while the picker is open. Returns nothing: every key is eaten.
+static void symKey(uint32_t key) {
+  if (key >= 'A' && key <= 'Z') key += 32;
+  switch (key) {
+    case 'k': case 'w': s_symSel = (s_symSel + kSymN - kSymCols) % kSymN; symPaint(); return;
+    case 'j': case 's': s_symSel = (s_symSel + kSymCols) % kSymN; symPaint(); return;
+    case 'h': case 'a': s_symSel = (s_symSel + kSymN - 1) % kSymN; symPaint(); return;
+    case 'l': case 'd': case ' ': s_symSel = (s_symSel + 1) % kSymN; symPaint(); return;
+    case 0x0D: case 0x0A: symInsert(s_symSel); return;
+    case 0x0C: symPickerClose(); return;          // Alt+C again closes it
+    case 0x08: case 0x7F: case 0x1B: case 'b': case 'q': symPickerClose(); return;
+    default: return;
+  }
+}
+
 // ============================================================== hotkeys
 static uint32_t s_spaceAt = 0;
 static lv_obj_t* s_spacePop = nullptr;
@@ -553,7 +646,12 @@ static void spaceCancel() {
 }
 bool handleKey(uint32_t key) {
   if (s_spaceAt && key != ' ') { spaceCancel(); return true; }
-  if (locked()) return true;
+  if (locked()) { symPickerClose(); return true; }
+  if (s_sym) { symKey(key); return true; }
+  if (key == 0x0C) {            // Alt+C: symbol picker, only while typing in a text field
+    if (typing()) symOpen();
+    return true;
+  }
   if (typing()) return false;
   if (key >= 'A' && key <= 'Z') key += 32;
   if (s_page == P_BOOT && (key == 0x08 || key == 0x7F)) { themeResetDefault(); return true; }
@@ -610,6 +708,12 @@ void begin() {
 }
 
 bool handleBall(int16_t dx, int16_t dy, bool click) {
+  if (s_sym) {   // symbol picker: roll moves the selection, click inserts
+    const int step = dy + dx;
+    if (step) { s_symSel = ((s_symSel + step) % kSymN + kSymN) % kSymN; symPaint(); }
+    if (click) symInsert(s_symSel);
+    return true;
+  }
   if (locked() || popupOpen()) return false;
   if (s_page == P_SPECTRUM) return spectrumBall(dx, dy, click);
   if (s_page == P_MAP || s_page == P_COMPASS) return mapBall(dx, dy, click);
@@ -628,6 +732,7 @@ void tick(uint32_t now) {
     const Page p = s_pending;
     if (p != P_NONE && kPages[p].build) {
       // remember which row had focus so a same-page refresh (cycling a setting) keeps it
+      symPickerClose();   // the text field it points at is about to be deleted
       const bool same = (p == s_page);
       const int keep = (same && p != P_CORE_CHAT && p != P_MT_CHAT) ? s_focusIdx : -1;
       if (s_popup) { lv_obj_delete(s_popup); s_popup = nullptr; }
