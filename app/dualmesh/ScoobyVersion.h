@@ -3,7 +3,7 @@
 // hardware drivers borrowed from Faro (Apache-2.0). See NOTICE.
 #pragma once
 #define SCOOBY_DECK_NAME    "Scooby Deck"
-#define SCOOBY_DECK_VERSION "3.0.0-dev"
+#define SCOOBY_DECK_VERSION "3.1.0"
 
 // The ASCII banner of the boot screen and the lock screen.
 #define SCOOBY_BANNER \
